@@ -37,5 +37,6 @@ jobs:
           if [ -z "$(gh pr list --head sync-spec --state open --json number --jq '.[].number')" ]; then
             gh pr create --base main --head sync-spec \
               --title "Sync with the live API document" \
-              --body "The API document at https://clickambassador.com/api/v1/openapi.json changed. This updates openapi/openapi.json and the generated code. Pull requests opened by the workflow token do not start CI: close and reopen this one to run it, then add a CHANGELOG entry before releasing."
+              --body "The API document at https://clickambassador.com/api/v1/openapi.json changed. This updates openapi/openapi.json and the generated code. Pull requests opened by the workflow token do not start CI: close and reopen this one to run it, then add a CHANGELOG entry before releasing." \
+              || echo "::warning::The sync-spec branch was pushed but the pull request could not be opened. Allow GitHub Actions to create pull requests (organization Settings > Actions > General), or open it by hand: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...sync-spec"
           fi
