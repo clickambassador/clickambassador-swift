@@ -22,20 +22,27 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
 
   init(_ replies: [Reply]) { self.replies = replies }
 
+  private func next(_ request: URLRequest) -> Reply {
+    lock.lock()
+    defer { lock.unlock() }
+    requests.append(request)
+    return replies.count > 1 ? replies.removeFirst() : replies[0]
+  }
+
   func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-    let reply: Reply = lock.withLock {
-      requests.append(request)
-      return replies.count > 1 ? replies.removeFirst() : replies[0]
-    }
+    let reply = next(request)
     if let error = reply.error { throw error }
-    let http = HTTPURLResponse(url: request.url!, statusCode: reply.status, httpVersion: nil, headerFields: reply.headers)!
+    let http = HTTPURLResponse(
+      url: request.url!, statusCode: reply.status, httpVersion: nil, headerFields: reply.headers)!
     return (reply.body, http)
   }
 }
 
 func json(_ value: JSONValue) -> Data { try! JSONEncoder().encode(value) }
 
-func mockClient(_ replies: [MockTransport.Reply], apiKey: String? = "ca_org_test") -> (ClickAmbassadorClient, MockTransport) {
+func mockClient(_ replies: [MockTransport.Reply], apiKey: String? = "ca_org_test") -> (
+  ClickAmbassadorClient, MockTransport
+) {
   let mock = MockTransport(replies)
   var client = ClickAmbassadorClient(
     apiKey: apiKey, baseURL: URL(string: "https://api.test")!, maxRetries: 2, transport: mock)
@@ -47,7 +54,8 @@ func mockClient(_ replies: [MockTransport.Reply], apiKey: String? = "ca_org_test
 /// (Fixtures/operations.json), served by a mock transport.
 struct Fixture {
   static let all: JSONValue = {
-    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/operations.json")
+    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+      "Fixtures/operations.json")
     return try! JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: url))
   }()
 

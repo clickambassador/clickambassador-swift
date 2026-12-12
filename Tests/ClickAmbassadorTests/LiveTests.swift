@@ -1,6 +1,5 @@
-import XCTest
-
 import ClickAmbassador
+import XCTest
 
 /// What Examples/PublicExample does, against the live API. These endpoints need no credentials
 /// and change nothing. Skipped when the network is unreachable.

@@ -14,4 +14,6 @@ let industries = try await client.public.industries.list()
 print("Industries: \(industries.prefix(8).joined(separator: ", "))")
 
 let operations = try await client.operations.list()
-print("The API has \(operations.count) operations; this package was generated from version \(ClickAmbassadorClient.apiVersion).")
+print(
+  "The API has \(operations.count) operations; this package was generated from version \(ClickAmbassadorClient.apiVersion)."
+)

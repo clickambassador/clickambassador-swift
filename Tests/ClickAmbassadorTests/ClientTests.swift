@@ -15,7 +15,8 @@ final class ClientTests: XCTestCase {
     let request = mock.requests[0]
     XCTAssertEqual(request.url?.absoluteString, "https://api.test/api/v1/campaigns?status=active")
     XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer ca_org_test")
-    XCTAssertEqual(request.value(forHTTPHeaderField: "User-Agent"), "clickambassador-swift/\(clickAmbassadorSDKVersion)")
+    XCTAssertEqual(
+      request.value(forHTTPHeaderField: "User-Agent"), "clickambassador-swift/\(clickAmbassadorSDKVersion)")
     XCTAssertNil(request.value(forHTTPHeaderField: "Idempotency-Key"))
   }
 
@@ -94,7 +95,8 @@ final class ClientTests: XCTestCase {
 
   func testGenericRequestRoutesPathQueryAndBody() async throws {
     let (client, mock) = mockClient([.init(body: json(["data": ["id": "c1"]]))])
-    let result = try await client.request("campaigns.update", params: ["id": "c 1", "name": "New", "budgetCents": 1500])
+    let result = try await client.request(
+      "campaigns.update", params: ["id": "c 1", "name": "New", "budgetCents": 1500])
     XCTAssertEqual(result["data"]?["id"]?.stringValue, "c1")
     let request = mock.requests[0]
     XCTAssertEqual(request.url?.absoluteString, "https://api.test/api/v1/campaigns/c%201")
@@ -121,7 +123,8 @@ final class ClientTests: XCTestCase {
           "spendCents": 0, "participants": 0, "views": 0, "conversions": 0,
         ]
       }
-      return .init(body: json(["data": .array(rows), "pagination": ["limit": 2, "offset": .integer(offset), "total": 3]]))
+      return .init(
+        body: json(["data": .array(rows), "pagination": ["limit": 2, "offset": .integer(offset), "total": 3]]))
     }
     let (client, mock) = mockClient([page(["a", "b"], offset: 0), page(["c"], offset: 2)])
     var ids: [String] = []
@@ -132,7 +135,8 @@ final class ClientTests: XCTestCase {
 
   func testPaginationWalksNumberedPagesUntilHasMoreIsFalse() async throws {
     func page(_ n: Int, more: Bool) -> MockTransport.Reply {
-      .init(body: json(["data": ["tech"], "pagination": ["page": .integer(n), "pageSize": 1, "hasMore": .bool(more)]]))
+      .init(
+        body: json(["data": ["tech"], "pagination": ["page": .integer(n), "pageSize": 1, "hasMore": .bool(more)]]))
     }
     let (client, mock) = mockClient([page(1, more: true), page(2, more: false)])
     let stream: AsyncThrowingStream<String, Error> = client.paginate(
