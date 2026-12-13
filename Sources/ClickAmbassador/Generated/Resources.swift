@@ -10,6 +10,7 @@ private func queryValue(_ value: Date?) -> String? { value.map { JSONCoding.stri
 
 extension ClickAmbassadorClient {
   public var me: MeResource { MeResource(client: self) }
+  public var organizations: OrganizationsResource { OrganizationsResource(client: self) }
   public var tokens: TokensResource { TokensResource(client: self) }
   public var operations: OperationsResource { OperationsResource(client: self) }
   public var campaigns: CampaignsResource { CampaignsResource(client: self) }
@@ -65,6 +66,33 @@ public struct MeResource: Sendable {
   /// Operation `me.get`; audience any; no scope needed.
   public func get(options: RequestOptions = .init()) async throws -> Me {
     return try await client.call("me.get", options: options).data()
+  }
+}
+
+/// `organizations.*`
+public struct OrganizationsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The organizations an account token can act in
+  ///
+  /// Account tokens only. Every organization the token's user belongs to, with their role there. Send an
+  /// organization's `id` as the header `X-Organization-Id` to call business operations inside it.
+  ///
+  /// Operation `organizations.list`; audience any; no scope needed.
+  public func list(options: RequestOptions = .init()) async throws -> [AccountOrganization] {
+    return try await client.call("organizations.list", options: options).data()
+  }
+
+  /// Create an organization with its first brand
+  ///
+  /// Account tokens only. Creates a company with the token's user as owner and its first brand, as the
+  /// dashboard's onboarding does. Then send the new `id` as `X-Organization-Id` to set it up:
+  /// organization.update, organization.page.update, brands, campaigns. Free. Send an Idempotency-Key so a retry
+  /// does not create a second one.
+  ///
+  /// Operation `organizations.create`; audience any; scope `organizations:write`.
+  public func create(_ params: OrganizationsCreateParams, options: RequestOptions = .init()) async throws -> AccountOrganization {
+    return try await client.call("organizations.create", body: params, options: options).data()
   }
 }
 
@@ -535,7 +563,8 @@ public struct ParticipationsTermsResource: Sendable {
   /// commission model. Send `terms: null` to return the creator to the campaign's terms. Applies to what is
   /// earned from now on, charged to the campaign budget at the new rate.
   ///
-  /// Operation `participations.terms.set`; audience business; scope `participations:write`.
+  /// Operation `participations.terms.set`; audience business; scope `participations:write`, `money:write`; moves
+  /// money (also needs `money:write`).
   public func set(id: String, _ params: ParticipationsTermsSetParams, options: RequestOptions = .init()) async throws -> Participation {
     return try await client.call("participations.terms.set", path: ["id": id], body: params, options: options).data()
   }
@@ -653,9 +682,11 @@ public struct PublicationsResource: Sendable {
   ///
   /// Decides on a submitted clip. `approve` verifies it, so its views earn from the campaign budget; `reject`
   /// ends it; `request_changes` sends it back to the creator; `flag` raises it for a fraud check. Every decision
-  /// except `approve` needs a note the creator can read.
+  /// except `approve` needs a note the creator can read. What an approval credits at once counts against the
+  /// token's daily cap; passing it undoes the call.
   ///
-  /// Operation `publications.review`; audience business; scope `publications:write`.
+  /// Operation `publications.review`; audience business; scope `publications:write`, `money:write`; moves money
+  /// (also needs `money:write`).
   public func review(id: String, _ params: PublicationsReviewParams, options: RequestOptions = .init()) async throws -> Publication {
     return try await client.call("publications.review", path: ["id": id], body: params, options: options).data()
   }
@@ -680,9 +711,11 @@ public struct PublicationsMetricsResource: Sendable {
   ///
   /// For a clip whose platform cannot be synced: stores the view count a reviewer read off the post as a manual
   /// snapshot and settles the clip, so views above what was already paid earn from the campaign budget at the
-  /// campaign's rate. Returns what was credited now and the clip's total.
+  /// campaign's rate. Returns what was credited now and the clip's total. What is credited counts against the
+  /// token's daily cap; passing it undoes the call.
   ///
-  /// Operation `publications.metrics.record`; audience business; scope `publications:write`.
+  /// Operation `publications.metrics.record`; audience business; scope `publications:write`, `money:write`; moves
+  /// money (also needs `money:write`).
   public func record(id: String, _ params: PublicationsMetricsRecordParams, options: RequestOptions = .init()) async throws -> PublicationsMetricsRecordData {
     return try await client.call("publications.metrics.record", path: ["id": id], body: params, options: options).data()
   }
@@ -724,9 +757,11 @@ public struct ConversionsResource: Sendable {
   /// creatorCode or clickId; later events need only externalCustomerId. The bearer is an organization token or
   /// key, or the campaign's conversion secret (cas_...), which is how a program on another platform reports. The
   /// answer is { data: { attributed } }; false means no creator referred the customer. An attributed event
-  /// creates the creator's commission, charged to the campaign; repeating an eventId changes nothing.
+  /// creates the creator's commission, charged to the campaign; repeating an eventId changes nothing. With a
+  /// token or key the commission counts against its daily cap, and passing it undoes the call.
   ///
-  /// Operation `conversions.report`; audience business; scope `conversions:write`.
+  /// Operation `conversions.report`; audience business; scope `conversions:write`, `money:write`; moves money
+  /// (also needs `money:write`).
   public func report(_ params: ConversionsReportParams, options: RequestOptions = .init()) async throws -> ConversionsReportData {
     return try await client.call("conversions.report", body: params, options: options).data()
   }
@@ -1198,7 +1233,8 @@ public struct RulesResource: Sendable {
   ///
   /// Adds a rule that runs from now on. `auto_approve` accepts applicants as they apply, with the creating
   /// member's permissions. `view_milestone` pays `bonusCents` from the campaign budget each time a verified
-  /// publication reaches `views`, once per publication: that is a standing commitment of money. The other
+  /// publication reaches `views`, once per publication: that is a standing commitment of money, so creating or
+  /// changing such a rule needs the scope `money:write` and `bonusCents` within the token's daily cap. The other
   /// triggers only notify. View-based triggers are for clipping campaigns.
   ///
   /// Operation `rules.create`; audience business; scope `campaigns:write`.
@@ -2995,7 +3031,8 @@ public struct PayoutProfileResource: Sendable {
   /// methods take none and need the account from payout_account.onboarding.start. Currency, minimum and schedule
   /// keep their value when left out. A method the platform cannot pay right now is refused.
   ///
-  /// Operation `payout_profile.update`; audience creator; scope `payouts:write`.
+  /// Operation `payout_profile.update`; audience creator; scope `payouts:write`, `money:write`; moves money (also
+  /// needs `money:write`).
   public func update(_ params: PayoutProfileUpdateParams, options: RequestOptions = .init()) async throws -> CreatorPayoutProfile {
     return try await client.call("payout_profile.update", body: params, options: options).data()
   }

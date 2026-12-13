@@ -69,7 +69,7 @@ public struct MeCreator: Codable, Hashable, Sendable {
 public struct ApiToken: Codable, Hashable, Sendable {
   public var id: String
   public var userId: String
-  /// One of: `organization`, `creator`.
+  /// One of: `organization`, `creator`, `account`.
   public var kind: String
   public var orgId: String?
   public var creatorId: String?
@@ -110,6 +110,52 @@ public struct MeLimits: Codable, Hashable, Sendable {
     self.requestsPerMinute = requestsPerMinute
     self.dailySpendCapCents = dailySpendCapCents
     self.spentTodayCents = spentTodayCents
+  }
+}
+
+public struct AccountOrganization: Codable, Hashable, Sendable {
+  public var id: String
+  /// One of: `business`, `agency`.
+  public var kind: String
+  public var name: String
+  public var slug: String
+  public var website: String?
+  public var industry: String?
+  public var description: String?
+  public var logoUrl: String?
+  public var coverUrl: String?
+  public var tagline: String?
+  public var accentColor: String?
+  public var featuredCampaignId: String?
+  public var country: String?
+  public var contactEmail: String?
+  public var platformFeeBps: Int?
+  public var verifiedAt: Date?
+  public var suspendedAt: Date?
+  public var createdAt: Date
+  /// One of: `owner`, `admin`, `campaign_manager`, `recruiter`, `analyst`, `finance`, `viewer`.
+  public var role: String
+
+  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, role: String) {
+    self.id = id
+    self.kind = kind
+    self.name = name
+    self.slug = slug
+    self.website = website
+    self.industry = industry
+    self.description = description
+    self.logoUrl = logoUrl
+    self.coverUrl = coverUrl
+    self.tagline = tagline
+    self.accentColor = accentColor
+    self.featuredCampaignId = featuredCampaignId
+    self.country = country
+    self.contactEmail = contactEmail
+    self.platformFeeBps = platformFeeBps
+    self.verifiedAt = verifiedAt
+    self.suspendedAt = suspendedAt
+    self.createdAt = createdAt
+    self.role = role
   }
 }
 
@@ -4041,15 +4087,17 @@ public struct CreatorNotification: Codable, Hashable, Sendable {
   public var title: String
   public var body: String?
   public var href: String?
+  public var orgId: String?
   public var readAt: Date?
   public var createdAt: Date
 
-  public init(id: String, type: String, title: String, body: String? = nil, href: String? = nil, readAt: Date? = nil, createdAt: Date) {
+  public init(id: String, type: String, title: String, body: String? = nil, href: String? = nil, orgId: String? = nil, readAt: Date? = nil, createdAt: Date) {
     self.id = id
     self.type = type
     self.title = title
     self.body = body
     self.href = href
+    self.orgId = orgId
     self.readAt = readAt
     self.createdAt = createdAt
   }
@@ -4645,6 +4693,30 @@ public struct CreatorLevelRequirement: Codable, Hashable, Sendable {
     self.approvalRate = approvalRate
     self.rating = rating
     self.ratings = ratings
+  }
+}
+
+public struct OrganizationsCreateParams: Codable, Hashable, Sendable {
+  public var name: String
+  public var website: String?
+  public var industry: String?
+  public var description: String?
+  public var logoUrl: String?
+  /// ISO 3166-1 alpha-2
+  public var country: String?
+  public var contactEmail: String?
+  /// The first brand; the organization's name when absent
+  public var brandName: String?
+
+  public init(name: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, country: String? = nil, contactEmail: String? = nil, brandName: String? = nil) {
+    self.name = name
+    self.website = website
+    self.industry = industry
+    self.description = description
+    self.logoUrl = logoUrl
+    self.country = country
+    self.contactEmail = contactEmail
+    self.brandName = brandName
   }
 }
 

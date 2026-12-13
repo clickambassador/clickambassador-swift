@@ -13,6 +13,18 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_organizations_list() async throws {
+    let f = try Fixture("organizations.list")
+    _ = try await f.client.organizations.list()
+    try f.verify()
+  }
+
+  func test_organizations_create() async throws {
+    let f = try Fixture("organizations.create")
+    _ = try await f.client.organizations.create(try f.body())
+    try f.verify()
+  }
+
   func test_tokens_list() async throws {
     let f = try Fixture("tokens.list")
     _ = try await f.client.tokens.list()
