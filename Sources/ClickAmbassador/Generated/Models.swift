@@ -427,7 +427,7 @@ public struct CampaignListingFaqItem: Codable, Hashable, Sendable {
 public struct CampaignListingQuestionsItem: Codable, Hashable, Sendable {
   public var id: String
   public var label: String
-  /// One of: `short_text`, `long_text`, `single_choice`, `link`.
+  /// One of: `short_text`, `long_text`, `single_choice`, `link`, `file`.
   public var type: String
   public var options: [String]
   public var required: Bool
@@ -534,6 +534,97 @@ public struct Invitation: Codable, Hashable, Sendable {
     self.expiresAt = expiresAt
     self.createdBy = createdBy
     self.createdAt = createdAt
+  }
+}
+
+public struct ContentDraft: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  /// One of: `pending`, `changes_requested`, `approved`, `rejected`.
+  public var status: String
+  /// Every version the creator sent with the answer it got, oldest first; the last is the current one
+  public var rounds: [ContentDraftRoundsItem]
+  /// The current caption and hashtags against the brief: mentions, hashtags, disclosure, prohibited claims
+  public var checks: [ContentDraftChecksItem]
+  public var publicationId: String?
+  public var submittedAt: Date
+  public var decidedAt: Date?
+  public var createdAt: Date
+  public var creatorName: String
+  public var creatorUsername: String
+  public var campaignName: String
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, status: String, rounds: [ContentDraftRoundsItem], checks: [ContentDraftChecksItem], publicationId: String? = nil, submittedAt: Date, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.platform = platform
+    self.status = status
+    self.rounds = rounds
+    self.checks = checks
+    self.publicationId = publicationId
+    self.submittedAt = submittedAt
+    self.decidedAt = decidedAt
+    self.createdAt = createdAt
+    self.creatorName = creatorName
+    self.creatorUsername = creatorUsername
+    self.campaignName = campaignName
+  }
+}
+
+public struct ContentDraftRoundsItem: Codable, Hashable, Sendable {
+  public var version: Int
+  public var url: String
+  public var caption: String?
+  public var hashtags: [String]
+  public var note: String?
+  public var submittedAt: Date
+  /// One of: `approve`, `request_changes`, `reject`.
+  public var decision: String?
+  public var feedback: String?
+  public var comments: [ContentDraftRoundsItemCommentsItem]?
+  public var decidedAt: Date?
+  /// `deadline`: approved because the review deadline passed One of: `review`, `deadline`.
+  public var by: String?
+
+  public init(version: Int, url: String, caption: String? = nil, hashtags: [String], note: String? = nil, submittedAt: Date, decision: String? = nil, feedback: String? = nil, comments: [ContentDraftRoundsItemCommentsItem]? = nil, decidedAt: Date? = nil, by: String? = nil) {
+    self.version = version
+    self.url = url
+    self.caption = caption
+    self.hashtags = hashtags
+    self.note = note
+    self.submittedAt = submittedAt
+    self.decision = decision
+    self.feedback = feedback
+    self.comments = comments
+    self.decidedAt = decidedAt
+    self.by = by
+  }
+}
+
+public struct ContentDraftRoundsItemCommentsItem: Codable, Hashable, Sendable {
+  /// Where in the video, in seconds
+  public var atSeconds: Double?
+  public var text: String
+
+  public init(atSeconds: Double? = nil, text: String) {
+    self.atSeconds = atSeconds
+    self.text = text
+  }
+}
+
+public struct ContentDraftChecksItem: Codable, Hashable, Sendable {
+  public var rule: String
+  public var ok: Bool
+
+  public init(rule: String, ok: Bool) {
+    self.rule = rule
+    self.ok = ok
   }
 }
 
@@ -1600,6 +1691,25 @@ public struct AutomationRuleConfig: Codable, Hashable, Sendable {
   }
 }
 
+public struct WebhookWithSecret: Codable, Hashable, Sendable {
+  public var id: String
+  public var orgId: String
+  public var url: String
+  public var events: [String]
+  public var createdAt: Date
+  /// Signs every delivery. Shown only here
+  public var secret: String
+
+  public init(id: String, orgId: String, url: String, events: [String], createdAt: Date, secret: String) {
+    self.id = id
+    self.orgId = orgId
+    self.url = url
+    self.events = events
+    self.createdAt = createdAt
+    self.secret = secret
+  }
+}
+
 public struct Asset: Codable, Hashable, Sendable {
   public var id: String
   public var orgId: String
@@ -1625,6 +1735,24 @@ public struct Asset: Codable, Hashable, Sendable {
     self.usageNotes = usageNotes
     self.uploadedBy = uploadedBy
     self.createdAt = createdAt
+  }
+}
+
+public struct AssetUpload: Codable, Hashable, Sendable {
+  /// PUT the file's bytes here
+  public var uploadUrl: String
+  /// Send these with the PUT
+  public var headers: [String: String]
+  /// Where the file is read once uploaded: the `url` for assets.create
+  public var url: String
+  /// The upload address stops working then
+  public var expiresAt: Date
+
+  public init(uploadUrl: String, headers: [String: String], url: String, expiresAt: Date) {
+    self.uploadUrl = uploadUrl
+    self.headers = headers
+    self.url = url
+    self.expiresAt = expiresAt
   }
 }
 
@@ -2953,24 +3081,38 @@ public struct CreatorCampaignOfferCompany: Codable, Hashable, Sendable {
 }
 
 public struct CreatorCampaignOfferBrief: Codable, Hashable, Sendable {
+  /// Required to publish. What the content should achieve
   public var objective: String
+  /// Key points to get across
   public var messaging: String?
+  /// Accounts or names every publication must mention
   public var requiredMentions: [String]
+  /// Hashtags every publication must carry
   public var hashtags: [String]
+  /// Things creators must not say
   public var prohibitedClaims: [String]
+  /// Content angles creators can pick from, like "before and after" or "day in the life"
+  public var angles: [String]
+  /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
+  /// Captions, format, watermark and similar rules
   public var editingRequirements: String?
+  /// A note per platform, keyed by platform name
   public var platformNotes: [String: String]
+  /// The ad disclosure creators must use, like #ad
   public var disclosure: String?
+  /// How and when to post
   public var publicationInstructions: String?
+  /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
     self.hashtags = hashtags
     self.prohibitedClaims = prohibitedClaims
+    self.angles = angles
     self.lengthGuidance = lengthGuidance
     self.editingRequirements = editingRequirements
     self.platformNotes = platformNotes
@@ -3029,7 +3171,7 @@ public struct CreatorCampaignOfferPresentationFaqItem: Codable, Hashable, Sendab
 public struct CreatorCampaignOfferPresentationQuestionsItem: Codable, Hashable, Sendable {
   public var id: String
   public var label: String
-  /// One of: `short_text`, `long_text`, `single_choice`, `link`.
+  /// One of: `short_text`, `long_text`, `single_choice`, `link`, `file`.
   public var type: String
   public var options: [String]
   public var required: Bool
@@ -3128,24 +3270,38 @@ public struct CreatorInvitationPreviewCampaign: Codable, Hashable, Sendable {
 }
 
 public struct CreatorInvitationPreviewCampaignBrief: Codable, Hashable, Sendable {
+  /// Required to publish. What the content should achieve
   public var objective: String
+  /// Key points to get across
   public var messaging: String?
+  /// Accounts or names every publication must mention
   public var requiredMentions: [String]
+  /// Hashtags every publication must carry
   public var hashtags: [String]
+  /// Things creators must not say
   public var prohibitedClaims: [String]
+  /// Content angles creators can pick from, like "before and after" or "day in the life"
+  public var angles: [String]
+  /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
+  /// Captions, format, watermark and similar rules
   public var editingRequirements: String?
+  /// A note per platform, keyed by platform name
   public var platformNotes: [String: String]
+  /// The ad disclosure creators must use, like #ad
   public var disclosure: String?
+  /// How and when to post
   public var publicationInstructions: String?
+  /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
     self.hashtags = hashtags
     self.prohibitedClaims = prohibitedClaims
+    self.angles = angles
     self.lengthGuidance = lengthGuidance
     self.editingRequirements = editingRequirements
     self.platformNotes = platformNotes
@@ -3327,6 +3483,112 @@ public struct CreatorReferralLinkDetailDailyClicksItem: Codable, Hashable, Senda
   public init(day: String, clicks: Int) {
     self.day = day
     self.clicks = clicks
+  }
+}
+
+public struct CreatorDraft: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  /// One of: `pending`, `changes_requested`, `approved`, `rejected`.
+  public var status: String
+  /// Every version sent with the answer it got, oldest first; the last is the current one
+  public var rounds: [CreatorDraftRoundsItem]
+  /// The current caption and hashtags against the brief; fix what is not ok before the reviewer has to ask
+  public var checks: [CreatorDraftChecksItem]
+  public var publicationId: String?
+  public var submittedAt: Date
+  public var decidedAt: Date?
+  public var createdAt: Date
+  public var creatorName: String
+  public var creatorUsername: String
+  public var campaignName: String
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, status: String, rounds: [CreatorDraftRoundsItem], checks: [CreatorDraftChecksItem], publicationId: String? = nil, submittedAt: Date, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.platform = platform
+    self.status = status
+    self.rounds = rounds
+    self.checks = checks
+    self.publicationId = publicationId
+    self.submittedAt = submittedAt
+    self.decidedAt = decidedAt
+    self.createdAt = createdAt
+    self.creatorName = creatorName
+    self.creatorUsername = creatorUsername
+    self.campaignName = campaignName
+  }
+}
+
+public struct CreatorDraftRoundsItem: Codable, Hashable, Sendable {
+  public var version: Int
+  public var url: String
+  public var caption: String?
+  public var hashtags: [String]
+  public var note: String?
+  public var submittedAt: Date
+  /// One of: `approve`, `request_changes`, `reject`.
+  public var decision: String?
+  /// The reviewer's note
+  public var feedback: String?
+  public var comments: [CreatorDraftRoundsItemCommentsItem]?
+  public var decidedAt: Date?
+  /// `deadline`: approved because the business did not answer in time One of: `review`, `deadline`.
+  public var by: String?
+
+  public init(version: Int, url: String, caption: String? = nil, hashtags: [String], note: String? = nil, submittedAt: Date, decision: String? = nil, feedback: String? = nil, comments: [CreatorDraftRoundsItemCommentsItem]? = nil, decidedAt: Date? = nil, by: String? = nil) {
+    self.version = version
+    self.url = url
+    self.caption = caption
+    self.hashtags = hashtags
+    self.note = note
+    self.submittedAt = submittedAt
+    self.decision = decision
+    self.feedback = feedback
+    self.comments = comments
+    self.decidedAt = decidedAt
+    self.by = by
+  }
+}
+
+public struct CreatorDraftRoundsItemCommentsItem: Codable, Hashable, Sendable {
+  /// Where in the video, in seconds
+  public var atSeconds: Double?
+  public var text: String
+
+  public init(atSeconds: Double? = nil, text: String) {
+    self.atSeconds = atSeconds
+    self.text = text
+  }
+}
+
+public struct CreatorDraftChecksItem: Codable, Hashable, Sendable {
+  public var rule: String
+  public var ok: Bool
+
+  public init(rule: String, ok: Bool) {
+    self.rule = rule
+    self.ok = ok
+  }
+}
+
+public struct CreatorUpload: Codable, Hashable, Sendable {
+  public var uploadUrl: String
+  public var headers: [String: String]
+  public var url: String
+  public var expiresAt: Date
+
+  public init(uploadUrl: String, headers: [String: String], url: String, expiresAt: Date) {
+    self.uploadUrl = uploadUrl
+    self.headers = headers
+    self.url = url
+    self.expiresAt = expiresAt
   }
 }
 
@@ -4211,24 +4473,38 @@ public struct PublicCampaignCompany: Codable, Hashable, Sendable {
 }
 
 public struct PublicCampaignBrief: Codable, Hashable, Sendable {
+  /// Required to publish. What the content should achieve
   public var objective: String
+  /// Key points to get across
   public var messaging: String?
+  /// Accounts or names every publication must mention
   public var requiredMentions: [String]
+  /// Hashtags every publication must carry
   public var hashtags: [String]
+  /// Things creators must not say
   public var prohibitedClaims: [String]
+  /// Content angles creators can pick from, like "before and after" or "day in the life"
+  public var angles: [String]
+  /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
+  /// Captions, format, watermark and similar rules
   public var editingRequirements: String?
+  /// A note per platform, keyed by platform name
   public var platformNotes: [String: String]
+  /// The ad disclosure creators must use, like #ad
   public var disclosure: String?
+  /// How and when to post
   public var publicationInstructions: String?
+  /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
     self.hashtags = hashtags
     self.prohibitedClaims = prohibitedClaims
+    self.angles = angles
     self.lengthGuidance = lengthGuidance
     self.editingRequirements = editingRequirements
     self.platformNotes = platformNotes
@@ -4287,7 +4563,7 @@ public struct PublicCampaignPresentationFaqItem: Codable, Hashable, Sendable {
 public struct PublicCampaignPresentationQuestionsItem: Codable, Hashable, Sendable {
   public var id: String
   public var label: String
-  /// One of: `short_text`, `long_text`, `single_choice`, `link`.
+  /// One of: `short_text`, `long_text`, `single_choice`, `link`, `file`.
   public var type: String
   public var options: [String]
   public var required: Bool
@@ -4757,15 +5033,17 @@ public struct CampaignsCreateParams: Codable, Hashable, Sendable {
   public var startsAt: Date?
   public var endsAt: Date?
   public var platforms: [String]?
+  /// A category slug from public.categories.list, like `ecommerce`; other text is kept as written
   public var industry: String?
-  /// Who may join: countries, platforms, minFollowers, categories, requireVerifiedAccount, requireApproval,
-  /// autoApprove
-  public var eligibility: [String: JSONValue]?
-  /// Clipping: cpmCents, tiers, caps, bonuses, holdDays. Ambassador: destinationUrl, conversionEvent, model,
-  /// product
-  public var config: [String: JSONValue]?
-  /// Creative brief: objective, messaging, requiredMentions, hashtags, prohibitedClaims, disclosure
-  public var brief: [String: JSONValue]?
+  /// Who may join. Every field is optional; an empty object lets anyone in
+  public var eligibility: CampaignsCreateParamsEligibility?
+  /// Pay rules, by campaign type. Clipping: `cpmCents` is required to publish. Ambassador: `destinationUrl`,
+  /// `conversionEvent`, `model` and `product.name` are; its `program` is set with campaigns.program.connect, not
+  /// here. Amounts are integer cents, rates basis points (2000 = 20%) A clipping campaign: paid per 1,000
+  /// verified views An ambassador campaign: paid per referred conversion
+  public var config: JSONValue?
+  /// The creative brief creators work from. Publishing needs `objective`
+  public var brief: CampaignsCreateParamsBrief?
   public var currency: String?
   /// Integer cents
   public var budgetCents: Int?
@@ -4775,7 +5053,7 @@ public struct CampaignsCreateParams: Codable, Hashable, Sendable {
   /// fields sent here win
   public var useDefaults: Bool?
 
-  public init(name: String, description: String? = nil, brandId: String? = nil, accessMode: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String]? = nil, industry: String? = nil, eligibility: [String: JSONValue]? = nil, config: [String: JSONValue]? = nil, brief: [String: JSONValue]? = nil, currency: String? = nil, budgetCents: Int? = nil, type: String, useDefaults: Bool? = nil) {
+  public init(name: String, description: String? = nil, brandId: String? = nil, accessMode: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String]? = nil, industry: String? = nil, eligibility: CampaignsCreateParamsEligibility? = nil, config: JSONValue? = nil, brief: CampaignsCreateParamsBrief? = nil, currency: String? = nil, budgetCents: Int? = nil, type: String, useDefaults: Bool? = nil) {
     self.name = name
     self.description = description
     self.brandId = brandId
@@ -4791,6 +5069,77 @@ public struct CampaignsCreateParams: Codable, Hashable, Sendable {
     self.budgetCents = budgetCents
     self.type = type
     self.useDefaults = useDefaults
+  }
+}
+
+/// Who may join. Every field is optional; an empty object lets anyone in
+public struct CampaignsCreateParamsEligibility: Codable, Hashable, Sendable {
+  /// ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+  public var countries: [String]?
+  /// Platforms a creator needs a connected account on; empty means the campaign's platforms
+  public var platforms: [String]?
+  /// Followers needed on one connected account; 0, null or absent means no minimum
+  public var minFollowers: Int?
+  /// Category slugs from public.categories.list the creator must work in; empty means any
+  public var categories: [String]?
+  /// Only creators with a verified social account
+  public var requireVerifiedAccount: Bool?
+  /// Public campaigns: hold joiners until a member approves them
+  public var requireApproval: Bool?
+  /// Application campaigns: accept eligible applicants without review
+  public var autoApprove: Bool?
+
+  public init(countries: [String]? = nil, platforms: [String]? = nil, minFollowers: Int? = nil, categories: [String]? = nil, requireVerifiedAccount: Bool? = nil, requireApproval: Bool? = nil, autoApprove: Bool? = nil) {
+    self.countries = countries
+    self.platforms = platforms
+    self.minFollowers = minFollowers
+    self.categories = categories
+    self.requireVerifiedAccount = requireVerifiedAccount
+    self.requireApproval = requireApproval
+    self.autoApprove = autoApprove
+  }
+}
+
+/// The creative brief creators work from. Publishing needs `objective`
+public struct CampaignsCreateParamsBrief: Codable, Hashable, Sendable {
+  /// Required to publish. What the content should achieve
+  public var objective: String?
+  /// Key points to get across
+  public var messaging: String?
+  /// Accounts or names every publication must mention
+  public var requiredMentions: [String]?
+  /// Hashtags every publication must carry
+  public var hashtags: [String]?
+  /// Things creators must not say
+  public var prohibitedClaims: [String]?
+  /// Content angles creators can pick from, like "before and after" or "day in the life"
+  public var angles: [String]?
+  /// How long a clip should be, like 15 to 45 seconds
+  public var lengthGuidance: String?
+  /// Captions, format, watermark and similar rules
+  public var editingRequirements: String?
+  /// A note per platform, keyed by platform name
+  public var platformNotes: [String: String]?
+  /// The ad disclosure creators must use, like #ad
+  public var disclosure: String?
+  /// How and when to post
+  public var publicationInstructions: String?
+  /// Links to content that shows the style wanted
+  public var exampleUrls: [String]?
+
+  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [String]? = nil, lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
+    self.objective = objective
+    self.messaging = messaging
+    self.requiredMentions = requiredMentions
+    self.hashtags = hashtags
+    self.prohibitedClaims = prohibitedClaims
+    self.angles = angles
+    self.lengthGuidance = lengthGuidance
+    self.editingRequirements = editingRequirements
+    self.platformNotes = platformNotes
+    self.disclosure = disclosure
+    self.publicationInstructions = publicationInstructions
+    self.exampleUrls = exampleUrls
   }
 }
 
@@ -4839,20 +5188,22 @@ public struct CampaignsUpdateParams: Codable, Hashable, Sendable {
   public var startsAt: Date?
   public var endsAt: Date?
   public var platforms: [String]?
+  /// A category slug from public.categories.list, like `ecommerce`; other text is kept as written
   public var industry: String?
-  /// Who may join: countries, platforms, minFollowers, categories, requireVerifiedAccount, requireApproval,
-  /// autoApprove
-  public var eligibility: [String: JSONValue]?
-  /// Clipping: cpmCents, tiers, caps, bonuses, holdDays. Ambassador: destinationUrl, conversionEvent, model,
-  /// product
-  public var config: [String: JSONValue]?
-  /// Creative brief: objective, messaging, requiredMentions, hashtags, prohibitedClaims, disclosure
-  public var brief: [String: JSONValue]?
+  /// Who may join. Every field is optional; an empty object lets anyone in
+  public var eligibility: CampaignsUpdateParamsEligibility?
+  /// Pay rules, by campaign type. Clipping: `cpmCents` is required to publish. Ambassador: `destinationUrl`,
+  /// `conversionEvent`, `model` and `product.name` are; its `program` is set with campaigns.program.connect, not
+  /// here. Amounts are integer cents, rates basis points (2000 = 20%) A clipping campaign: paid per 1,000
+  /// verified views An ambassador campaign: paid per referred conversion
+  public var config: JSONValue?
+  /// The creative brief creators work from. Publishing needs `objective`
+  public var brief: CampaignsUpdateParamsBrief?
   public var currency: String?
   /// Integer cents
   public var budgetCents: Int?
 
-  public init(name: String? = nil, description: String? = nil, brandId: String? = nil, accessMode: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String]? = nil, industry: String? = nil, eligibility: [String: JSONValue]? = nil, config: [String: JSONValue]? = nil, brief: [String: JSONValue]? = nil, currency: String? = nil, budgetCents: Int? = nil) {
+  public init(name: String? = nil, description: String? = nil, brandId: String? = nil, accessMode: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String]? = nil, industry: String? = nil, eligibility: CampaignsUpdateParamsEligibility? = nil, config: JSONValue? = nil, brief: CampaignsUpdateParamsBrief? = nil, currency: String? = nil, budgetCents: Int? = nil) {
     self.name = name
     self.description = description
     self.brandId = brandId
@@ -4866,6 +5217,77 @@ public struct CampaignsUpdateParams: Codable, Hashable, Sendable {
     self.brief = brief
     self.currency = currency
     self.budgetCents = budgetCents
+  }
+}
+
+/// Who may join. Every field is optional; an empty object lets anyone in
+public struct CampaignsUpdateParamsEligibility: Codable, Hashable, Sendable {
+  /// ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+  public var countries: [String]?
+  /// Platforms a creator needs a connected account on; empty means the campaign's platforms
+  public var platforms: [String]?
+  /// Followers needed on one connected account; 0, null or absent means no minimum
+  public var minFollowers: Int?
+  /// Category slugs from public.categories.list the creator must work in; empty means any
+  public var categories: [String]?
+  /// Only creators with a verified social account
+  public var requireVerifiedAccount: Bool?
+  /// Public campaigns: hold joiners until a member approves them
+  public var requireApproval: Bool?
+  /// Application campaigns: accept eligible applicants without review
+  public var autoApprove: Bool?
+
+  public init(countries: [String]? = nil, platforms: [String]? = nil, minFollowers: Int? = nil, categories: [String]? = nil, requireVerifiedAccount: Bool? = nil, requireApproval: Bool? = nil, autoApprove: Bool? = nil) {
+    self.countries = countries
+    self.platforms = platforms
+    self.minFollowers = minFollowers
+    self.categories = categories
+    self.requireVerifiedAccount = requireVerifiedAccount
+    self.requireApproval = requireApproval
+    self.autoApprove = autoApprove
+  }
+}
+
+/// The creative brief creators work from. Publishing needs `objective`
+public struct CampaignsUpdateParamsBrief: Codable, Hashable, Sendable {
+  /// Required to publish. What the content should achieve
+  public var objective: String?
+  /// Key points to get across
+  public var messaging: String?
+  /// Accounts or names every publication must mention
+  public var requiredMentions: [String]?
+  /// Hashtags every publication must carry
+  public var hashtags: [String]?
+  /// Things creators must not say
+  public var prohibitedClaims: [String]?
+  /// Content angles creators can pick from, like "before and after" or "day in the life"
+  public var angles: [String]?
+  /// How long a clip should be, like 15 to 45 seconds
+  public var lengthGuidance: String?
+  /// Captions, format, watermark and similar rules
+  public var editingRequirements: String?
+  /// A note per platform, keyed by platform name
+  public var platformNotes: [String: String]?
+  /// The ad disclosure creators must use, like #ad
+  public var disclosure: String?
+  /// How and when to post
+  public var publicationInstructions: String?
+  /// Links to content that shows the style wanted
+  public var exampleUrls: [String]?
+
+  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [String]? = nil, lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
+    self.objective = objective
+    self.messaging = messaging
+    self.requiredMentions = requiredMentions
+    self.hashtags = hashtags
+    self.prohibitedClaims = prohibitedClaims
+    self.angles = angles
+    self.lengthGuidance = lengthGuidance
+    self.editingRequirements = editingRequirements
+    self.platformNotes = platformNotes
+    self.disclosure = disclosure
+    self.publicationInstructions = publicationInstructions
+    self.exampleUrls = exampleUrls
   }
 }
 
@@ -4902,7 +5324,7 @@ public struct CampaignsListingUpdateParamsFaqItem: Codable, Hashable, Sendable {
 public struct CampaignsListingUpdateParamsQuestionsItem: Codable, Hashable, Sendable {
   public var id: String
   public var label: String
-  /// One of: `short_text`, `long_text`, `single_choice`, `link`.
+  /// One of: `short_text`, `long_text`, `single_choice`, `link`, `file`.
   public var type: String
   public var options: [String]?
   public var required: Bool?
@@ -5063,6 +5485,72 @@ public struct InvitationsResendParams: Codable, Hashable, Sendable {
 
   public init(expiresAt: Date? = nil) {
     self.expiresAt = expiresAt
+  }
+}
+
+public struct DraftsApproveParams: Codable, Hashable, Sendable {
+  /// What the creator reads
+  public var note: String?
+  public var comments: [DraftsApproveParamsCommentsItem]?
+
+  public init(note: String? = nil, comments: [DraftsApproveParamsCommentsItem]? = nil) {
+    self.note = note
+    self.comments = comments
+  }
+}
+
+public struct DraftsApproveParamsCommentsItem: Codable, Hashable, Sendable {
+  /// Where in the video, in seconds
+  public var atSeconds: Double?
+  public var text: String
+
+  public init(atSeconds: Double? = nil, text: String) {
+    self.atSeconds = atSeconds
+    self.text = text
+  }
+}
+
+public struct DraftsRequestChangesParams: Codable, Hashable, Sendable {
+  /// What the creator reads
+  public var note: String?
+  public var comments: [DraftsRequestChangesParamsCommentsItem]?
+
+  public init(note: String? = nil, comments: [DraftsRequestChangesParamsCommentsItem]? = nil) {
+    self.note = note
+    self.comments = comments
+  }
+}
+
+public struct DraftsRequestChangesParamsCommentsItem: Codable, Hashable, Sendable {
+  /// Where in the video, in seconds
+  public var atSeconds: Double?
+  public var text: String
+
+  public init(atSeconds: Double? = nil, text: String) {
+    self.atSeconds = atSeconds
+    self.text = text
+  }
+}
+
+public struct DraftsRejectParams: Codable, Hashable, Sendable {
+  /// What the creator reads
+  public var note: String?
+  public var comments: [DraftsRejectParamsCommentsItem]?
+
+  public init(note: String? = nil, comments: [DraftsRejectParamsCommentsItem]? = nil) {
+    self.note = note
+    self.comments = comments
+  }
+}
+
+public struct DraftsRejectParamsCommentsItem: Codable, Hashable, Sendable {
+  /// Where in the video, in seconds
+  public var atSeconds: Double?
+  public var text: String
+
+  public init(atSeconds: Double? = nil, text: String) {
+    self.atSeconds = atSeconds
+    self.text = text
   }
 }
 
@@ -5510,12 +5998,48 @@ public struct RulesDeleteData: Codable, Hashable, Sendable {
   }
 }
 
+public struct WebhooksListItem: Codable, Hashable, Sendable {
+  public var id: String
+  public var orgId: String
+  public var url: String
+  public var events: [String]
+  public var createdAt: Date
+
+  public init(id: String, orgId: String, url: String, events: [String], createdAt: Date) {
+    self.id = id
+    self.orgId = orgId
+    self.url = url
+    self.events = events
+    self.createdAt = createdAt
+  }
+}
+
+public struct WebhooksCreateParams: Codable, Hashable, Sendable {
+  /// An https address
+  public var url: String
+  /// Only these event types; all when absent
+  public var events: [String]?
+
+  public init(url: String, events: [String]? = nil) {
+    self.url = url
+    self.events = events
+  }
+}
+
+public struct WebhooksDeleteData: Codable, Hashable, Sendable {
+  /// Always `True`.
+  public var deleted: Bool
+
+  public init(deleted: Bool) {
+    self.deleted = deleted
+  }
+}
+
 public struct AssetsCreateParams: Codable, Hashable, Sendable {
   public var name: String
   /// One of: `video`, `audio`, `image`, `logo`, `document`, `caption`, `copy`.
   public var kind: String
-  /// The file's address. Files are linked, not uploaded: host the file first (uploading through the dashboard is
-  /// the only way to store one with Click Ambassador)
+  /// The file's address: one you host, or the `url` assets.upload_url returned after you sent the file there
   public var url: String
   /// `downloadable`: anyone who may see the campaign, and they may download it; `view_only`: the same people,
   /// without download; `participants_only`: accepted creators only One of: `downloadable`, `view_only`,
@@ -5536,12 +6060,23 @@ public struct AssetsCreateParams: Codable, Hashable, Sendable {
   }
 }
 
+public struct AssetsUploadUrlParams: Codable, Hashable, Sendable {
+  /// Like raw-cut-01.mp4; kept at the end of the stored name
+  public var fileName: String
+  /// The file's media type, like video/mp4; the upload must send the same Content-Type
+  public var contentType: String
+
+  public init(fileName: String, contentType: String) {
+    self.fileName = fileName
+    self.contentType = contentType
+  }
+}
+
 public struct AssetsUpdateParams: Codable, Hashable, Sendable {
   public var name: String?
   /// One of: `video`, `audio`, `image`, `logo`, `document`, `caption`, `copy`.
   public var kind: String?
-  /// The file's address. Files are linked, not uploaded: host the file first (uploading through the dashboard is
-  /// the only way to store one with Click Ambassador)
+  /// The file's address: one you host, or the `url` assets.upload_url returned after you sent the file there
   public var url: String?
   /// `downloadable`: anyone who may see the campaign, and they may download it; `view_only`: the same people,
   /// without download; `participants_only`: accepted creators only One of: `downloadable`, `view_only`,
@@ -6230,6 +6765,56 @@ public struct CreatorCampaignsJoinParams: Codable, Hashable, Sendable {
   }
 }
 
+public struct CreatorDraftsSubmitParams: Codable, Hashable, Sendable {
+  /// The video to review: an unlisted or private link, or the `url` creator.uploads.create returned
+  public var url: String
+  /// The caption planned for the post
+  public var caption: String?
+  public var hashtags: [String]?
+  /// Anything the reviewer should know
+  public var note: String?
+  public var campaignId: String
+  /// Where it will be posted One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+
+  public init(url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil, campaignId: String, platform: String) {
+    self.url = url
+    self.caption = caption
+    self.hashtags = hashtags
+    self.note = note
+    self.campaignId = campaignId
+    self.platform = platform
+  }
+}
+
+public struct CreatorDraftsReviseParams: Codable, Hashable, Sendable {
+  /// The video to review: an unlisted or private link, or the `url` creator.uploads.create returned
+  public var url: String
+  /// The caption planned for the post
+  public var caption: String?
+  public var hashtags: [String]?
+  /// Anything the reviewer should know
+  public var note: String?
+
+  public init(url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil) {
+    self.url = url
+    self.caption = caption
+    self.hashtags = hashtags
+    self.note = note
+  }
+}
+
+public struct CreatorUploadsCreateParams: Codable, Hashable, Sendable {
+  public var fileName: String
+  /// Like video/mp4; the upload must send the same Content-Type
+  public var contentType: String
+
+  public init(fileName: String, contentType: String) {
+    self.fileName = fileName
+    self.contentType = contentType
+  }
+}
+
 public struct CreatorPublicationsSubmitParams: Codable, Hashable, Sendable {
   public var campaignId: String
   /// The creator's account the clip was published from (social_accounts.list)
@@ -6239,13 +6824,17 @@ public struct CreatorPublicationsSubmitParams: Codable, Hashable, Sendable {
   public var description: String?
   /// A link that supports the submission, such as an analytics screenshot
   public var evidenceUrl: String?
+  /// The approved draft this clip was made from. Required when the campaign approves every publication first, or
+  /// the creator's first one (422 says so)
+  public var draftId: String?
 
-  public init(campaignId: String, socialAccountId: String, url: String, description: String? = nil, evidenceUrl: String? = nil) {
+  public init(campaignId: String, socialAccountId: String, url: String, description: String? = nil, evidenceUrl: String? = nil, draftId: String? = nil) {
     self.campaignId = campaignId
     self.socialAccountId = socialAccountId
     self.url = url
     self.description = description
     self.evidenceUrl = evidenceUrl
+    self.draftId = draftId
   }
 }
 

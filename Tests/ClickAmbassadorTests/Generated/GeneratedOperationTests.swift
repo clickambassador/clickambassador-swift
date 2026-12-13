@@ -241,6 +241,36 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_drafts_list() async throws {
+    let f = try Fixture("drafts.list")
+    _ = try await f.client.drafts.list(campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", limit: 1, offset: 1, status: "pending")
+    try f.verify()
+  }
+
+  func test_drafts_get() async throws {
+    let f = try Fixture("drafts.get")
+    _ = try await f.client.drafts.get(id: "id-id")
+    try f.verify()
+  }
+
+  func test_drafts_approve() async throws {
+    let f = try Fixture("drafts.approve")
+    _ = try await f.client.drafts.approve(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_drafts_request_changes() async throws {
+    let f = try Fixture("drafts.request_changes")
+    _ = try await f.client.drafts.requestChanges(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_drafts_reject() async throws {
+    let f = try Fixture("drafts.reject")
+    _ = try await f.client.drafts.reject(id: "id-id", try f.body())
+    try f.verify()
+  }
+
   func test_publications_list() async throws {
     let f = try Fixture("publications.list")
     _ = try await f.client.publications.list(campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", limit: 1, offset: 1, status: "submitted")
@@ -475,6 +505,24 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_webhooks_list() async throws {
+    let f = try Fixture("webhooks.list")
+    _ = try await f.client.webhooks.list()
+    try f.verify()
+  }
+
+  func test_webhooks_create() async throws {
+    let f = try Fixture("webhooks.create")
+    _ = try await f.client.webhooks.create(try f.body())
+    try f.verify()
+  }
+
+  func test_webhooks_delete() async throws {
+    let f = try Fixture("webhooks.delete")
+    _ = try await f.client.webhooks.delete(id: "id-id")
+    try f.verify()
+  }
+
   func test_assets_list() async throws {
     let f = try Fixture("assets.list")
     _ = try await f.client.assets.list(limit: 1, offset: 1, campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", library: true)
@@ -484,6 +532,12 @@ final class GeneratedOperationTests: XCTestCase {
   func test_assets_create() async throws {
     let f = try Fixture("assets.create")
     _ = try await f.client.assets.create(try f.body())
+    try f.verify()
+  }
+
+  func test_assets_upload_url() async throws {
+    let f = try Fixture("assets.upload_url")
+    _ = try await f.client.assets.uploadUrl(try f.body())
     try f.verify()
   }
 
@@ -928,6 +982,36 @@ final class GeneratedOperationTests: XCTestCase {
   func test_referral_links_get() async throws {
     let f = try Fixture("referral_links.get")
     _ = try await f.client.referralLinks.get(participationId: "id-participationId")
+    try f.verify()
+  }
+
+  func test_creator_drafts_list() async throws {
+    let f = try Fixture("creator.drafts.list")
+    _ = try await f.client.creator.drafts.list(limit: 1, offset: 1, campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b")
+    try f.verify()
+  }
+
+  func test_creator_drafts_submit() async throws {
+    let f = try Fixture("creator.drafts.submit")
+    _ = try await f.client.creator.drafts.submit(try f.body())
+    try f.verify()
+  }
+
+  func test_creator_drafts_get() async throws {
+    let f = try Fixture("creator.drafts.get")
+    _ = try await f.client.creator.drafts.get(id: "id-id")
+    try f.verify()
+  }
+
+  func test_creator_drafts_revise() async throws {
+    let f = try Fixture("creator.drafts.revise")
+    _ = try await f.client.creator.drafts.revise(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_creator_uploads_create() async throws {
+    let f = try Fixture("creator.uploads.create")
+    _ = try await f.client.creator.uploads.create(try f.body())
     try f.verify()
   }
 

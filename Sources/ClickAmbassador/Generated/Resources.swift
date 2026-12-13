@@ -16,6 +16,7 @@ extension ClickAmbassadorClient {
   public var campaigns: CampaignsResource { CampaignsResource(client: self) }
   public var participations: ParticipationsResource { ParticipationsResource(client: self) }
   public var invitations: InvitationsResource { InvitationsResource(client: self) }
+  public var drafts: DraftsResource { DraftsResource(client: self) }
   public var publications: PublicationsResource { PublicationsResource(client: self) }
   public var conversions: ConversionsResource { ConversionsResource(client: self) }
   public var earnings: EarningsResource { EarningsResource(client: self) }
@@ -27,6 +28,7 @@ extension ClickAmbassadorClient {
   public var creatorLists: CreatorListsResource { CreatorListsResource(client: self) }
   public var savedSearches: SavedSearchesResource { SavedSearchesResource(client: self) }
   public var rules: RulesResource { RulesResource(client: self) }
+  public var webhooks: WebhooksResource { WebhooksResource(client: self) }
   public var assets: AssetsResource { AssetsResource(client: self) }
   public var conversations: ConversationsResource { ConversationsResource(client: self) }
   public var messages: MessagesResource { MessagesResource(client: self) }
@@ -191,11 +193,13 @@ public struct CampaignsResource: Sendable {
   /// Create a draft campaign
   ///
   /// Creates a draft clipping or ambassador campaign. Nothing is visible to creators and no money moves until the
-  /// draft is funded and published with campaigns.publish. Fill the rest of the draft with campaigns.update.
+  /// draft is funded and published with campaigns.publish. Fill the rest of the draft with campaigns.update. A
+  /// draft may be incomplete, but a value that could never publish (a rate of zero, an unknown commission model)
+  /// is refused here. Use dry_run to check the input without creating anything.
   ///
-  /// Operation `campaigns.create`; audience business; scope `campaigns:write`.
-  public func create(_ params: CampaignsCreateParams, options: RequestOptions = .init()) async throws -> Campaign {
-    return try await client.call("campaigns.create", body: params, options: options).data()
+  /// Operation `campaigns.create`; audience business; scope `campaigns:write`; supports dry run.
+  public func create(_ params: CampaignsCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Campaign {
+    return try await client.call("campaigns.create", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Get a campaign with its budget and participant counts
@@ -301,9 +305,10 @@ public struct CampaignsResource: Sendable {
   /// Return a finished campaign's unspent budget to the business
   ///
   /// For a completed or cancelled campaign: sends the money paid in and not earned by creators back to the
-  /// original payment methods, newest payment first, and lowers the budget by the same amount. Answers
-  /// refundedCents 0 when nothing is left. Money returns to the business, so nothing counts against the daily
-  /// spending cap, but money:write is still required.
+  /// original payment methods, newest payment first, and lowers the budget by the same amount. This also happens
+  /// by itself once no earning of the campaign is still waiting out its hold, so calling it is only needed to get
+  /// the money sooner. Answers refundedCents 0 when nothing is left. Money returns to the business, so nothing
+  /// counts against the daily spending cap, but money:write is still required.
   ///
   /// Operation `campaigns.refund`; audience business; scope `finance:write`, `money:write`; moves money (also
   /// needs `money:write`).
@@ -333,7 +338,10 @@ public struct CampaignsProgramResource: Sendable {
   /// already runs at Referalli; the credentials are tested with a live call first, stored encrypted and never
   /// returned. `external`: any other platform, described by its link template. A draft can take any source; after
   /// publication only the credentials of the same connected program can be replaced (send the same programId with
-  /// new credentials). Free.
+  /// new credentials). A Referalli API key needs the scopes programs:read, partners:write, links:write,
+  /// referrals:read and commissions:read, plus referrals:write and billing:write unless `reportsOwnConversions`
+  /// is true; payouts:read and webhooks:write are optional (payout status, and updates pushed instead of polled).
+  /// A refusal names every missing scope at once. Free.
   ///
   /// Operation `campaigns.program.connect`; audience business; scope `campaigns:write`.
   public func connect(id: String, _ params: JSONValue, options: RequestOptions = .init()) async throws -> ProgramCheck {
@@ -644,6 +652,76 @@ public struct InvitationsResource: Sendable {
   /// Operation `invitations.resend`; audience business; scope `invitations:write`.
   public func resend(id: String, _ params: InvitationsResendParams = .init(), options: RequestOptions = .init()) async throws -> Invitation {
     return try await client.call("invitations.resend", path: ["id": id], body: params, options: options).data()
+  }
+}
+
+/// `drafts.*`
+public struct DraftsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The drafts creators sent for review before posting
+  ///
+  /// For a clipping campaign whose `config.approval.content` is `first_post` or `every_post`: what creators plan
+  /// to post (video link, caption, hashtags), every earlier version, and the brief checks. Filter
+  /// `status=pending` for the review queue, oldest first. Reads only.
+  ///
+  /// Operation `drafts.list`; audience business; scope `publications:read`.
+  public func list(campaignId: String, limit: Int? = nil, offset: Int? = nil, status: String? = nil, options: RequestOptions = .init()) async throws -> Page<ContentDraft> {
+    var query: [String: String] = [:]
+    query["limit"] = queryValue(limit)
+    query["offset"] = queryValue(offset)
+    query["campaignId"] = queryValue(campaignId)
+    query["status"] = queryValue(status)
+    return try await client.call("drafts.list", query: query, options: options).decode()
+  }
+
+  /// Every item of `list`, page after page, starting at the given position.
+  public func listAll(campaignId: String, limit: Int? = nil, offset: Int? = nil, status: String? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<ContentDraft, Error> {
+    var query: [String: String] = [:]
+    query["limit"] = queryValue(limit)
+    query["offset"] = queryValue(offset)
+    query["campaignId"] = queryValue(campaignId)
+    query["status"] = queryValue(status)
+    return client.paginate("drafts.list", query: query, style: .offset, options: options)
+  }
+
+  /// One draft with every version and answer
+  ///
+  /// The draft, its rounds and its brief checks. Reads only.
+  ///
+  /// Operation `drafts.get`; audience business; scope `publications:read`.
+  public func get(id: String, options: RequestOptions = .init()) async throws -> ContentDraft {
+    return try await client.call("drafts.get", path: ["id": id], options: options).data()
+  }
+
+  /// Approve a draft for posting
+  ///
+  /// The creator may now post it and submit the publication with this draft's id; one approved draft backs one
+  /// publication. Needs the member to review content; moves no money. A note is optional.
+  ///
+  /// Operation `drafts.approve`; audience business; scope `publications:write`.
+  public func approve(id: String, _ params: DraftsApproveParams = .init(), options: RequestOptions = .init()) async throws -> ContentDraft {
+    return try await client.call("drafts.approve", path: ["id": id], body: params, options: options).data()
+  }
+
+  /// Ask the creator to change a draft
+  ///
+  /// Sends the draft back with a note or comments (optionally at a second of the video); the creator answers with
+  /// a new version. Allowed `config.approval.maxRevisions` times per draft, then it must be approved or rejected
+  /// (409).
+  ///
+  /// Operation `drafts.request_changes`; audience business; scope `publications:write`.
+  public func requestChanges(id: String, _ params: DraftsRequestChangesParams = .init(), options: RequestOptions = .init()) async throws -> ContentDraft {
+    return try await client.call("drafts.request_changes", path: ["id": id], body: params, options: options).data()
+  }
+
+  /// Reject a draft
+  ///
+  /// Ends this draft with a reason the creator reads. The creator can send a different draft.
+  ///
+  /// Operation `drafts.reject`; audience business; scope `publications:write`.
+  public func reject(id: String, _ params: DraftsRejectParams = .init(), options: RequestOptions = .init()) async throws -> ContentDraft {
+    return try await client.call("drafts.reject", path: ["id": id], body: params, options: options).data()
   }
 }
 
@@ -1264,6 +1342,44 @@ public struct RulesResource: Sendable {
   }
 }
 
+/// `webhooks.*`
+public struct WebhooksResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The addresses the organization's events are sent to
+  ///
+  /// Every webhook address with the event types it receives (an empty list means all). The signing secret is
+  /// shown only when the address is created. Reads only.
+  ///
+  /// Operation `webhooks.list`; audience business; scope `organization:read`.
+  public func list(options: RequestOptions = .init()) async throws -> [WebhooksListItem] {
+    return try await client.call("webhooks.list", options: options).data()
+  }
+
+  /// Send the organization's events to an address
+  ///
+  /// From now on every event of the organization's campaigns (or only the `events` listed) is sent as `POST` to
+  /// the https address, as JSON `{id, type, data}`. Each request carries `Clickambassador-Signature: t=<unix
+  /// seconds>,v1=<hex>`, where v1 is HMAC-SHA256 of `<t>.<raw body>` with the `secret` this call returns once:
+  /// store it and check every request. Answer 2xx within 10 seconds; anything else is retried with growing delays
+  /// up to 8 times, so the same `id` can arrive more than once. The address must be on the public internet. Ten
+  /// addresses per organization.
+  ///
+  /// Operation `webhooks.create`; audience business; scope `organization:write`.
+  public func create(_ params: WebhooksCreateParams, options: RequestOptions = .init()) async throws -> WebhookWithSecret {
+    return try await client.call("webhooks.create", body: params, options: options).data()
+  }
+
+  /// Stop sending events to an address
+  ///
+  /// Removes the address; events already queued for it are dropped. 404 when it is not the organization's.
+  ///
+  /// Operation `webhooks.delete`; audience business; scope `organization:write`; destructive.
+  public func delete(id: String, options: RequestOptions = .init()) async throws -> WebhooksDeleteData {
+    return try await client.call("webhooks.delete", path: ["id": id], options: options).data()
+  }
+}
+
 /// `assets.*`
 public struct AssetsResource: Sendable {
   let client: ClickAmbassadorClient
@@ -1297,11 +1413,24 @@ public struct AssetsResource: Sendable {
   /// Add an asset by its address
   ///
   /// Adds a file or a piece of copy to the library, or to one campaign when `campaignId` is given; creators with
-  /// access see it at once. The asset is linked by URL. Free.
+  /// access see it at once. The asset is linked by URL; to store the file here first, see assets.upload_url.
+  /// Free.
   ///
   /// Operation `assets.create`; audience business; scope `content:write`.
   public func create(_ params: AssetsCreateParams, options: RequestOptions = .init()) async throws -> Asset {
     return try await client.call("assets.create", body: params, options: options).data()
+  }
+
+  /// Get an address to upload a file to
+  ///
+  /// To store a file (a raw video, an image, a logo) with Click Ambassador: call this, send the file with `PUT
+  /// uploadUrl` and exactly the returned `headers` within the hour, then call assets.create with the returned
+  /// `url`. Nothing is listed for creators until assets.create. Answers `unsupported` on a server without file
+  /// storage. Free.
+  ///
+  /// Operation `assets.upload_url`; audience business; scope `content:write`.
+  public func uploadUrl(_ params: AssetsUploadUrlParams, options: RequestOptions = .init()) async throws -> AssetUpload {
+    return try await client.call("assets.upload_url", body: params, options: options).data()
   }
 
   /// Edit an asset
@@ -2206,6 +2335,10 @@ public struct CreatorResource: Sendable {
 
   public var invitations: CreatorInvitationsResource { CreatorInvitationsResource(client: client) }
 
+  public var drafts: CreatorDraftsResource { CreatorDraftsResource(client: client) }
+
+  public var uploads: CreatorUploadsResource { CreatorUploadsResource(client: client) }
+
   public var publications: CreatorPublicationsResource { CreatorPublicationsResource(client: client) }
 
   public var analytics: CreatorAnalyticsResource { CreatorAnalyticsResource(client: client) }
@@ -2391,6 +2524,81 @@ public struct CreatorInvitationsResource: Sendable {
   /// Operation `creator.invitations.accept`; audience creator; scope `applications:write`; supports dry run.
   public func accept(token: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorParticipation {
     return try await client.call("creator.invitations.accept", path: ["token": token], dryRun: dryRun, options: options).data()
+  }
+}
+
+/// `creator.drafts.*`
+public struct CreatorDraftsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The creator's drafts and what the business answered
+  ///
+  /// Drafts sent for approval before posting, newest first, with every version, the reviewer's notes and the
+  /// brief checks. Filter by campaign. Reads only.
+  ///
+  /// Operation `creator.drafts.list`; audience creator; scope `content:read`.
+  public func list(limit: Int? = nil, offset: Int? = nil, campaignId: String? = nil, options: RequestOptions = .init()) async throws -> Page<CreatorDraft> {
+    var query: [String: String] = [:]
+    query["limit"] = queryValue(limit)
+    query["offset"] = queryValue(offset)
+    query["campaignId"] = queryValue(campaignId)
+    return try await client.call("creator.drafts.list", query: query, options: options).decode()
+  }
+
+  /// Every item of `list`, page after page, starting at the given position.
+  public func listAll(limit: Int? = nil, offset: Int? = nil, campaignId: String? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<CreatorDraft, Error> {
+    var query: [String: String] = [:]
+    query["limit"] = queryValue(limit)
+    query["offset"] = queryValue(offset)
+    query["campaignId"] = queryValue(campaignId)
+    return client.paginate("creator.drafts.list", query: query, style: .offset, options: options)
+  }
+
+  /// Send a draft for approval before posting
+  ///
+  /// For a clipping campaign that approves content first (its config `approval.content` is `first_post` or
+  /// `every_post`; 422 otherwise). The business approves it, asks for changes or rejects it; a campaign with a
+  /// review deadline approves it by itself when the business does not answer in time. Once `status` is
+  /// `approved`, post the clip and call creator.publications.submit with `draftId`.
+  ///
+  /// Operation `creator.drafts.submit`; audience creator; scope `content:write`.
+  public func submit(_ params: CreatorDraftsSubmitParams, options: RequestOptions = .init()) async throws -> CreatorDraft {
+    return try await client.call("creator.drafts.submit", body: params, options: options).data()
+  }
+
+  /// One draft with every version and answer
+  ///
+  /// The draft, its rounds and its brief checks. Reads only.
+  ///
+  /// Operation `creator.drafts.get`; audience creator; scope `content:read`.
+  public func get(id: String, options: RequestOptions = .init()) async throws -> CreatorDraft {
+    return try await client.call("creator.drafts.get", path: ["id": id], options: options).data()
+  }
+
+  /// Answer a change request with a new version
+  ///
+  /// Only for a draft whose `status` is `changes_requested` (409 otherwise): stores the new version next to the
+  /// earlier ones and puts the draft back in the review queue.
+  ///
+  /// Operation `creator.drafts.revise`; audience creator; scope `content:write`.
+  public func revise(id: String, _ params: CreatorDraftsReviseParams, options: RequestOptions = .init()) async throws -> CreatorDraft {
+    return try await client.call("creator.drafts.revise", path: ["id": id], body: params, options: options).data()
+  }
+}
+
+/// `creator.uploads.*`
+public struct CreatorUploadsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Get an address to upload a file to
+  ///
+  /// For a draft video or an application sample: call this, send the file with `PUT uploadUrl` and exactly the
+  /// returned `headers` within the hour, then use the returned `url` in creator.drafts.submit or as the answer to
+  /// a file question. Answers `unsupported` on a server without file storage; use an unlisted link then.
+  ///
+  /// Operation `creator.uploads.create`; audience creator; scope `content:write`.
+  public func create(_ params: CreatorUploadsCreateParams, options: RequestOptions = .init()) async throws -> CreatorUpload {
+    return try await client.call("creator.uploads.create", body: params, options: options).data()
   }
 }
 
