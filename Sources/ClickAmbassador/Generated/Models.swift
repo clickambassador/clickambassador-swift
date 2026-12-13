@@ -522,6 +522,9 @@ public struct Invitation: Codable, Hashable, Sendable {
   public var token: String
   public var creatorId: String?
   public var email: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String?
+  public var handle: String?
   public var message: String?
   public var followUpDays: [Int]
   public var followUpsSent: Int
@@ -531,12 +534,14 @@ public struct Invitation: Codable, Hashable, Sendable {
   public var createdBy: String?
   public var createdAt: Date
 
-  public init(id: String, campaignId: String, token: String, creatorId: String? = nil, email: String? = nil, message: String? = nil, followUpDays: [Int], followUpsSent: Int, status: String, expiresAt: Date? = nil, createdBy: String? = nil, createdAt: Date) {
+  public init(id: String, campaignId: String, token: String, creatorId: String? = nil, email: String? = nil, platform: String? = nil, handle: String? = nil, message: String? = nil, followUpDays: [Int], followUpsSent: Int, status: String, expiresAt: Date? = nil, createdBy: String? = nil, createdAt: Date) {
     self.id = id
     self.campaignId = campaignId
     self.token = token
     self.creatorId = creatorId
     self.email = email
+    self.platform = platform
+    self.handle = handle
     self.message = message
     self.followUpDays = followUpDays
     self.followUpsSent = followUpsSent
@@ -654,11 +659,17 @@ public struct ContentDraftPostMatch: Codable, Hashable, Sendable {
   public var checkedAt: Date
   public var ok: Bool
   public var problems: [String]
+  /// The video itself, where the platform publishes pictures of it (YouTube): `match` when those pictures are
+  /// moments of the approved draft, `differ` when they are not (a problem), `unread` when the draft is a link to
+  /// a page and not a video file; absent where the platform gives no pictures One of: `match`, `differ`,
+  /// `unread`.
+  public var frames: String?
 
-  public init(checkedAt: Date, ok: Bool, problems: [String]) {
+  public init(checkedAt: Date, ok: Bool, problems: [String], frames: String? = nil) {
     self.checkedAt = checkedAt
     self.ok = ok
     self.problems = problems
+    self.frames = frames
   }
 }
 
@@ -683,13 +694,32 @@ public struct PublicationWithCreator: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var lastSyncedAt: Date?
   public var syncError: String?
+  /// Which of the brief's angles the clip takes, when the creator said
+  public var angle: String?
+  /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
+  /// code), in a campaign whose `config.rights.paidAds` is on
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// The earlier publication this is the same video as (by the same creator on another account, or by another
+  /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
+  /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
+  /// the video (YouTube)
+  public var duplicateOfId: String?
   public var creatorName: String
   public var creatorUsername: String
   public var accountHandle: String?
   /// In the library listing
   public var campaignName: String?
+  /// In the library listing: the currency of `settledCents`
+  public var currency: String?
+  /// In the library listing: the file of the approved draft the clip was made from, the clean copy to download;
+  /// null when the campaign did not review drafts
+  public var downloadUrl: String?
+  /// In the library listing: what the organization may do with the clip under the campaign's `config.rights`;
+  /// null when the campaign asks for nothing
+  public var rights: PublicationWithCreatorRights?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, creatorName: String, creatorUsername: String, accountHandle: String? = nil, campaignName: String? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil, creatorName: String, creatorUsername: String, accountHandle: String? = nil, campaignName: String? = nil, currency: String? = nil, downloadUrl: String? = nil, rights: PublicationWithCreatorRights? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -708,54 +738,35 @@ public struct PublicationWithCreator: Codable, Hashable, Sendable {
     self.verifiedAt = verifiedAt
     self.lastSyncedAt = lastSyncedAt
     self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
     self.creatorName = creatorName
     self.creatorUsername = creatorUsername
     self.accountHandle = accountHandle
     self.campaignName = campaignName
+    self.currency = currency
+    self.downloadUrl = downloadUrl
+    self.rights = rights
   }
 }
 
-public struct Publication: Codable, Hashable, Sendable {
-  public var id: String
-  public var participationId: String
-  public var campaignId: String
-  public var creatorId: String
-  public var socialAccountId: String?
-  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
-  public var platform: String
-  public var url: String
-  public var normalizedUrl: String
-  public var description: String?
-  public var evidenceUrl: String?
-  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
-  public var status: String
-  public var reviewNote: String?
-  public var views: Int
-  public var settledCents: Int
-  public var submittedAt: Date
-  public var verifiedAt: Date?
-  public var lastSyncedAt: Date?
-  public var syncError: String?
+public struct PublicationWithCreatorRights: Codable, Hashable, Sendable {
+  public var organicRepost: Bool
+  public var paidAds: Bool
+  /// When the rights end; null: for as long as the clip is online
+  public var until: Date?
+  public var expired: Bool
+  /// Whether the creator has given the ad code (the code itself is `adCode`)
+  public var adCode: Bool
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil) {
-    self.id = id
-    self.participationId = participationId
-    self.campaignId = campaignId
-    self.creatorId = creatorId
-    self.socialAccountId = socialAccountId
-    self.platform = platform
-    self.url = url
-    self.normalizedUrl = normalizedUrl
-    self.description = description
-    self.evidenceUrl = evidenceUrl
-    self.status = status
-    self.reviewNote = reviewNote
-    self.views = views
-    self.settledCents = settledCents
-    self.submittedAt = submittedAt
-    self.verifiedAt = verifiedAt
-    self.lastSyncedAt = lastSyncedAt
-    self.syncError = syncError
+  public init(organicRepost: Bool, paidAds: Bool, until: Date? = nil, expired: Bool, adCode: Bool) {
+    self.organicRepost = organicRepost
+    self.paidAds = paidAds
+    self.until = until
+    self.expired = expired
+    self.adCode = adCode
   }
 }
 
@@ -780,12 +791,23 @@ public struct PublicationDetail: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var lastSyncedAt: Date?
   public var syncError: String?
+  /// Which of the brief's angles the clip takes, when the creator said
+  public var angle: String?
+  /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
+  /// code), in a campaign whose `config.rights.paidAds` is on
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// The earlier publication this is the same video as (by the same creator on another account, or by another
+  /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
+  /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
+  /// the video (YouTube)
+  public var duplicateOfId: String?
   public var campaignName: String
   public var currency: String
   public var history: [PublicationDetailHistoryItem]
   public var daily: [PublicationDetailDailyItem]
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, campaignName: String, currency: String, history: [PublicationDetailHistoryItem], daily: [PublicationDetailDailyItem]) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil, campaignName: String, currency: String, history: [PublicationDetailHistoryItem], daily: [PublicationDetailDailyItem]) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -804,6 +826,10 @@ public struct PublicationDetail: Codable, Hashable, Sendable {
     self.verifiedAt = verifiedAt
     self.lastSyncedAt = lastSyncedAt
     self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
     self.campaignName = campaignName
     self.currency = currency
     self.history = history
@@ -1377,12 +1403,16 @@ public struct CreatorSearchResult: Codable, Hashable, Sendable {
 public struct CreatorSearchResultAudience: Codable, Hashable, Sendable {
   /// Percent of the audience per country, five at most
   public var countries: [String: Int]?
+  /// Present when the figures were read from that platform's own analytics of the creator's connected account;
+  /// absent: stated by the creator Always `youtube`.
+  public var verified: String?
   /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
   public var ageGroup: String?
   public var femalePercent: Int?
 
-  public init(countries: [String: Int]? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+  public init(countries: [String: Int]? = nil, verified: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
     self.countries = countries
+    self.verified = verified
     self.ageGroup = ageGroup
     self.femalePercent = femalePercent
   }
@@ -2484,12 +2514,15 @@ public struct Organization: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var suspendedAt: Date?
   public var createdAt: Date
+  /// Whether the organization has saved its own Anthropic API key (organization.ai_key.set); the key itself is
+  /// never returned
+  public var aiKeySet: Bool
   /// One of: `owner`, `admin`, `campaign_manager`, `recruiter`, `analyst`, `finance`, `viewer`.
   public var role: String
   /// From public reviews by creators; null without any
   public var rating: OrganizationRating?
 
-  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, socialLinks: [OrganizationSocialLinksItem], featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, creditLimitCents: Int, sandbox: Bool, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, role: String, rating: OrganizationRating? = nil) {
+  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, socialLinks: [OrganizationSocialLinksItem], featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, creditLimitCents: Int, sandbox: Bool, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, aiKeySet: Bool, role: String, rating: OrganizationRating? = nil) {
     self.id = id
     self.kind = kind
     self.name = name
@@ -2511,6 +2544,7 @@ public struct Organization: Codable, Hashable, Sendable {
     self.verifiedAt = verifiedAt
     self.suspendedAt = suspendedAt
     self.createdAt = createdAt
+    self.aiKeySet = aiKeySet
     self.role = role
     self.rating = rating
   }
@@ -2653,12 +2687,16 @@ public struct CreatorProfile: Codable, Hashable, Sendable {
 public struct CreatorProfileAudience: Codable, Hashable, Sendable {
   /// Percent of the audience per country, five at most
   public var countries: [String: Int]?
+  /// Present when the figures were read from that platform's own analytics of the creator's connected account;
+  /// absent: stated by the creator Always `youtube`.
+  public var verified: String?
   /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
   public var ageGroup: String?
   public var femalePercent: Int?
 
-  public init(countries: [String: Int]? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+  public init(countries: [String: Int]? = nil, verified: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
     self.countries = countries
+    self.verified = verified
     self.ageGroup = ageGroup
     self.femalePercent = femalePercent
   }
@@ -3826,11 +3864,17 @@ public struct CreatorDraftPostMatch: Codable, Hashable, Sendable {
   public var checkedAt: Date
   public var ok: Bool
   public var problems: [String]
+  /// The video itself, where the platform publishes pictures of it (YouTube): `match` when those pictures are
+  /// moments of the approved draft, `differ` when they are not (a problem), `unread` when the draft is a link to
+  /// a page and not a video file; absent where the platform gives no pictures One of: `match`, `differ`,
+  /// `unread`.
+  public var frames: String?
 
-  public init(checkedAt: Date, ok: Bool, problems: [String]) {
+  public init(checkedAt: Date, ok: Bool, problems: [String], frames: String? = nil) {
     self.checkedAt = checkedAt
     self.ok = ok
     self.problems = problems
+    self.frames = frames
   }
 }
 
@@ -3870,12 +3914,21 @@ public struct CreatorPublication: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var lastSyncedAt: Date?
   public var syncError: String?
+  public var angle: String?
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// Set when this is the same video as an earlier publication: it then waits for the brand's review and earns
+  /// nothing meanwhile
+  public var duplicateOfId: String?
   public var campaignName: String
   public var currency: String
+  /// What the business may do with the clip beyond the creator's own post (the campaign's `config.rights`); null
+  /// when the campaign asks for nothing
+  public var rights: CreatorPublicationRights?
   /// View counts over time, oldest first
   public var history: [CreatorPublicationHistoryItem]
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, campaignName: String, currency: String, history: [CreatorPublicationHistoryItem]) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil, campaignName: String, currency: String, rights: CreatorPublicationRights? = nil, history: [CreatorPublicationHistoryItem]) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -3894,9 +3947,32 @@ public struct CreatorPublication: Codable, Hashable, Sendable {
     self.verifiedAt = verifiedAt
     self.lastSyncedAt = lastSyncedAt
     self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
     self.campaignName = campaignName
     self.currency = currency
+    self.rights = rights
     self.history = history
+  }
+}
+
+public struct CreatorPublicationRights: Codable, Hashable, Sendable {
+  public var organicRepost: Bool
+  public var paidAds: Bool
+  /// When the rights end; null: for as long as the clip is online
+  public var until: Date?
+  public var expired: Bool
+  /// Whether the creator has given the ad code
+  public var adCode: Bool
+
+  public init(organicRepost: Bool, paidAds: Bool, until: Date? = nil, expired: Bool, adCode: Bool) {
+    self.organicRepost = organicRepost
+    self.paidAds = paidAds
+    self.until = until
+    self.expired = expired
+    self.adCode = adCode
   }
 }
 
@@ -3913,51 +3989,6 @@ public struct CreatorPublicationHistoryItem: Codable, Hashable, Sendable {
     self.source = source
     self.confidence = confidence
     self.collectedAt = collectedAt
-  }
-}
-
-public struct CreatorPublicationRow: Codable, Hashable, Sendable {
-  public var id: String
-  public var participationId: String
-  public var campaignId: String
-  public var creatorId: String
-  public var socialAccountId: String?
-  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
-  public var platform: String
-  public var url: String
-  public var normalizedUrl: String
-  public var description: String?
-  public var evidenceUrl: String?
-  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
-  public var status: String
-  public var reviewNote: String?
-  public var views: Int
-  /// Gross amount this publication has put into the earnings ledger so far
-  public var settledCents: Int
-  public var submittedAt: Date
-  public var verifiedAt: Date?
-  public var lastSyncedAt: Date?
-  public var syncError: String?
-
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil) {
-    self.id = id
-    self.participationId = participationId
-    self.campaignId = campaignId
-    self.creatorId = creatorId
-    self.socialAccountId = socialAccountId
-    self.platform = platform
-    self.url = url
-    self.normalizedUrl = normalizedUrl
-    self.description = description
-    self.evidenceUrl = evidenceUrl
-    self.status = status
-    self.reviewNote = reviewNote
-    self.views = views
-    self.settledCents = settledCents
-    self.submittedAt = submittedAt
-    self.verifiedAt = verifiedAt
-    self.lastSyncedAt = lastSyncedAt
-    self.syncError = syncError
   }
 }
 
@@ -5094,12 +5125,16 @@ public struct PublicCreatorTrackRecord: Codable, Hashable, Sendable {
 public struct PublicCreatorAudience: Codable, Hashable, Sendable {
   /// Percent of the audience per country, five at most
   public var countries: [String: Int]?
+  /// Present when the figures were read from that platform's own analytics of the creator's connected account;
+  /// absent: stated by the creator Always `youtube`.
+  public var verified: String?
   /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
   public var ageGroup: String?
   public var femalePercent: Int?
 
-  public init(countries: [String: Int]? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+  public init(countries: [String: Int]? = nil, verified: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
     self.countries = countries
+    self.verified = verified
     self.ageGroup = ageGroup
     self.femalePercent = femalePercent
   }
@@ -5765,7 +5800,10 @@ public struct InvitationsCreateParams: Codable, Hashable, Sendable {
   public var campaignId: String
   /// People who are not on the platform yet: each gets an email with their own link Everyone on one of the
   /// organization's creator lists (creator_lists.list) The active and completed creators of another campaign,
-  /// best first: invite a clipping campaign's top clippers into a referral program
+  /// best first: invite a clipping campaign's top clippers into a referral program People you know only by a
+  /// social account. An account already verified here is invited as its creator. Every other handle gets its own
+  /// invitation with a `token`: send the link yourself (no platform lets us message an account for you). Whoever
+  /// signs up and verifies that account lands in the campaign, with or without opening the link
   public var target: JSONValue
   /// A personal note in the invitation. {name}, {username}, {campaign} and {brand} are filled in for each creator
   public var message: String?
@@ -5923,6 +5961,65 @@ public struct PublicationsReviewParams: Codable, Hashable, Sendable {
   public init(decision: String, note: String? = nil) {
     self.decision = decision
     self.note = note
+  }
+}
+
+public struct PublicationsReviewData: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  public var socialAccountId: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var url: String
+  public var normalizedUrl: String
+  public var description: String?
+  public var evidenceUrl: String?
+  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
+  public var status: String
+  public var reviewNote: String?
+  public var views: Int
+  public var settledCents: Int
+  public var submittedAt: Date
+  public var verifiedAt: Date?
+  public var lastSyncedAt: Date?
+  public var syncError: String?
+  /// Which of the brief's angles the clip takes, when the creator said
+  public var angle: String?
+  /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
+  /// code), in a campaign whose `config.rights.paidAds` is on
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// The earlier publication this is the same video as (by the same creator on another account, or by another
+  /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
+  /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
+  /// the video (YouTube)
+  public var duplicateOfId: String?
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.socialAccountId = socialAccountId
+    self.platform = platform
+    self.url = url
+    self.normalizedUrl = normalizedUrl
+    self.description = description
+    self.evidenceUrl = evidenceUrl
+    self.status = status
+    self.reviewNote = reviewNote
+    self.views = views
+    self.settledCents = settledCents
+    self.submittedAt = submittedAt
+    self.verifiedAt = verifiedAt
+    self.lastSyncedAt = lastSyncedAt
+    self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
   }
 }
 
@@ -6551,6 +6648,65 @@ public struct SandboxPublicationsSubmitParams: Codable, Hashable, Sendable {
   }
 }
 
+public struct SandboxPublicationsSubmitData: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  public var socialAccountId: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var url: String
+  public var normalizedUrl: String
+  public var description: String?
+  public var evidenceUrl: String?
+  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
+  public var status: String
+  public var reviewNote: String?
+  public var views: Int
+  public var settledCents: Int
+  public var submittedAt: Date
+  public var verifiedAt: Date?
+  public var lastSyncedAt: Date?
+  public var syncError: String?
+  /// Which of the brief's angles the clip takes, when the creator said
+  public var angle: String?
+  /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
+  /// code), in a campaign whose `config.rights.paidAds` is on
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// The earlier publication this is the same video as (by the same creator on another account, or by another
+  /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
+  /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
+  /// the video (YouTube)
+  public var duplicateOfId: String?
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.socialAccountId = socialAccountId
+    self.platform = platform
+    self.url = url
+    self.normalizedUrl = normalizedUrl
+    self.description = description
+    self.evidenceUrl = evidenceUrl
+    self.status = status
+    self.reviewNote = reviewNote
+    self.views = views
+    self.settledCents = settledCents
+    self.submittedAt = submittedAt
+    self.verifiedAt = verifiedAt
+    self.lastSyncedAt = lastSyncedAt
+    self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
+  }
+}
+
 public struct SandboxPublicationsSetViewsParams: Codable, Hashable, Sendable {
   public var views: Int
   public var removed: Bool?
@@ -6558,6 +6714,65 @@ public struct SandboxPublicationsSetViewsParams: Codable, Hashable, Sendable {
   public init(views: Int, removed: Bool? = nil) {
     self.views = views
     self.removed = removed
+  }
+}
+
+public struct SandboxPublicationsSetViewsData: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  public var socialAccountId: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var url: String
+  public var normalizedUrl: String
+  public var description: String?
+  public var evidenceUrl: String?
+  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
+  public var status: String
+  public var reviewNote: String?
+  public var views: Int
+  public var settledCents: Int
+  public var submittedAt: Date
+  public var verifiedAt: Date?
+  public var lastSyncedAt: Date?
+  public var syncError: String?
+  /// Which of the brief's angles the clip takes, when the creator said
+  public var angle: String?
+  /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
+  /// code), in a campaign whose `config.rights.paidAds` is on
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// The earlier publication this is the same video as (by the same creator on another account, or by another
+  /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
+  /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
+  /// the video (YouTube)
+  public var duplicateOfId: String?
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.socialAccountId = socialAccountId
+    self.platform = platform
+    self.url = url
+    self.normalizedUrl = normalizedUrl
+    self.description = description
+    self.evidenceUrl = evidenceUrl
+    self.status = status
+    self.reviewNote = reviewNote
+    self.views = views
+    self.settledCents = settledCents
+    self.submittedAt = submittedAt
+    self.verifiedAt = verifiedAt
+    self.lastSyncedAt = lastSyncedAt
+    self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
   }
 }
 
@@ -6959,6 +7174,31 @@ public struct OrganizationCampaignDefaultsUpdateParamsEligibility: Codable, Hash
     self.minFollowers = minFollowers
     self.requireVerifiedAccount = requireVerifiedAccount
     self.requireApproval = requireApproval
+  }
+}
+
+public struct OrganizationAiKeySetParams: Codable, Hashable, Sendable {
+  /// An Anthropic API key (sk-ant-...), from console.anthropic.com
+  public var apiKey: String
+
+  public init(apiKey: String) {
+    self.apiKey = apiKey
+  }
+}
+
+public struct OrganizationAiKeySetData: Codable, Hashable, Sendable {
+  public var configured: Bool
+
+  public init(configured: Bool) {
+    self.configured = configured
+  }
+}
+
+public struct OrganizationAiKeyRemoveData: Codable, Hashable, Sendable {
+  public var configured: Bool
+
+  public init(configured: Bool) {
+    self.configured = configured
   }
 }
 
@@ -7385,17 +7625,75 @@ public struct CreatorPublicationsSubmitParams: Codable, Hashable, Sendable {
   public var description: String?
   /// A link that supports the submission, such as an analytics screenshot
   public var evidenceUrl: String?
+  /// Which of the brief's `angles` the clip takes; must be one of them when the brief lists any
+  public var angle: String?
   /// The approved draft this clip was made from. Required when the campaign approves every publication first, or
   /// the creator's first one (422 says so)
   public var draftId: String?
 
-  public init(campaignId: String, socialAccountId: String, url: String, description: String? = nil, evidenceUrl: String? = nil, draftId: String? = nil) {
+  public init(campaignId: String, socialAccountId: String, url: String, description: String? = nil, evidenceUrl: String? = nil, angle: String? = nil, draftId: String? = nil) {
     self.campaignId = campaignId
     self.socialAccountId = socialAccountId
     self.url = url
     self.description = description
     self.evidenceUrl = evidenceUrl
+    self.angle = angle
     self.draftId = draftId
+  }
+}
+
+public struct CreatorPublicationsSubmitData: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  public var socialAccountId: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var url: String
+  public var normalizedUrl: String
+  public var description: String?
+  public var evidenceUrl: String?
+  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
+  public var status: String
+  public var reviewNote: String?
+  public var views: Int
+  /// Gross amount this publication has put into the earnings ledger so far
+  public var settledCents: Int
+  public var submittedAt: Date
+  public var verifiedAt: Date?
+  public var lastSyncedAt: Date?
+  public var syncError: String?
+  public var angle: String?
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// Set when this is the same video as an earlier publication: it then waits for the brand's review and earns
+  /// nothing meanwhile
+  public var duplicateOfId: String?
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.socialAccountId = socialAccountId
+    self.platform = platform
+    self.url = url
+    self.normalizedUrl = normalizedUrl
+    self.description = description
+    self.evidenceUrl = evidenceUrl
+    self.status = status
+    self.reviewNote = reviewNote
+    self.views = views
+    self.settledCents = settledCents
+    self.submittedAt = submittedAt
+    self.verifiedAt = verifiedAt
+    self.lastSyncedAt = lastSyncedAt
+    self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
   }
 }
 
@@ -7406,6 +7704,125 @@ public struct CreatorPublicationsUpdateParams: Codable, Hashable, Sendable {
   public init(description: String? = nil, evidenceUrl: String? = nil) {
     self.description = description
     self.evidenceUrl = evidenceUrl
+  }
+}
+
+public struct CreatorPublicationsUpdateData: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  public var socialAccountId: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var url: String
+  public var normalizedUrl: String
+  public var description: String?
+  public var evidenceUrl: String?
+  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
+  public var status: String
+  public var reviewNote: String?
+  public var views: Int
+  /// Gross amount this publication has put into the earnings ledger so far
+  public var settledCents: Int
+  public var submittedAt: Date
+  public var verifiedAt: Date?
+  public var lastSyncedAt: Date?
+  public var syncError: String?
+  public var angle: String?
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// Set when this is the same video as an earlier publication: it then waits for the brand's review and earns
+  /// nothing meanwhile
+  public var duplicateOfId: String?
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.socialAccountId = socialAccountId
+    self.platform = platform
+    self.url = url
+    self.normalizedUrl = normalizedUrl
+    self.description = description
+    self.evidenceUrl = evidenceUrl
+    self.status = status
+    self.reviewNote = reviewNote
+    self.views = views
+    self.settledCents = settledCents
+    self.submittedAt = submittedAt
+    self.verifiedAt = verifiedAt
+    self.lastSyncedAt = lastSyncedAt
+    self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
+  }
+}
+
+public struct CreatorPublicationsAdCodeSetParams: Codable, Hashable, Sendable {
+  /// The code exactly as the platform shows it; null withdraws it
+  public var code: String?
+
+  public init(code: String? = nil) {
+    self.code = code
+  }
+}
+
+public struct CreatorPublicationsAdCodeSetData: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  public var socialAccountId: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var url: String
+  public var normalizedUrl: String
+  public var description: String?
+  public var evidenceUrl: String?
+  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
+  public var status: String
+  public var reviewNote: String?
+  public var views: Int
+  /// Gross amount this publication has put into the earnings ledger so far
+  public var settledCents: Int
+  public var submittedAt: Date
+  public var verifiedAt: Date?
+  public var lastSyncedAt: Date?
+  public var syncError: String?
+  public var angle: String?
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// Set when this is the same video as an earlier publication: it then waits for the brand's review and earns
+  /// nothing meanwhile
+  public var duplicateOfId: String?
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.socialAccountId = socialAccountId
+    self.platform = platform
+    self.url = url
+    self.normalizedUrl = normalizedUrl
+    self.description = description
+    self.evidenceUrl = evidenceUrl
+    self.status = status
+    self.reviewNote = reviewNote
+    self.views = views
+    self.settledCents = settledCents
+    self.submittedAt = submittedAt
+    self.verifiedAt = verifiedAt
+    self.lastSyncedAt = lastSyncedAt
+    self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.duplicateOfId = duplicateOfId
   }
 }
 

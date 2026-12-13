@@ -279,7 +279,7 @@ final class GeneratedOperationTests: XCTestCase {
 
   func test_publications_list() async throws {
     let f = try Fixture("publications.list")
-    _ = try await f.client.publications.list(limit: 1, offset: 1, campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", status: "submitted", platform: "tiktok", minViews: 1, sort: "newest")
+    _ = try await f.client.publications.list(limit: 1, offset: 1, campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", status: "submitted", platform: "tiktok", creatorId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", angle: "text", minViews: 1, sort: "newest")
     try f.verify()
   }
 
@@ -799,6 +799,18 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_organization_ai_key_set() async throws {
+    let f = try Fixture("organization.ai_key.set")
+    _ = try await f.client.organization.aiKey.set(try f.body())
+    try f.verify()
+  }
+
+  func test_organization_ai_key_remove() async throws {
+    let f = try Fixture("organization.ai_key.remove")
+    _ = try await f.client.organization.aiKey.remove()
+    try f.verify()
+  }
+
   func test_brands_list() async throws {
     let f = try Fixture("brands.list")
     _ = try await f.client.brands.list()
@@ -1108,6 +1120,12 @@ final class GeneratedOperationTests: XCTestCase {
   func test_creator_publications_update() async throws {
     let f = try Fixture("creator.publications.update")
     _ = try await f.client.creator.publications.update(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_creator_publications_ad_code_set() async throws {
+    let f = try Fixture("creator.publications.ad_code.set")
+    _ = try await f.client.creator.publications.adCode.set(id: "id-id", try f.body())
     try f.verify()
   }
 

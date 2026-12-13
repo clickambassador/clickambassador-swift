@@ -604,8 +604,9 @@ public struct InvitationsResource: Sendable {
 
   /// List a campaign's invitations
   ///
-  /// Invitations sent for one campaign: to creators, to email addresses, and open links, with their status.
-  /// `token` is the secret part of the invitation link. Reads only.
+  /// Invitations sent for one campaign: to creators, to email addresses, to social handles (`platform` and
+  /// `handle`), and open links, with their status. `token` is the secret part of the invitation link
+  /// (https://clickambassador.com/invite/{token}). Reads only.
   ///
   /// Operation `invitations.list`; audience business; scope `invitations:read`.
   public func list(campaignId: String, limit: Int? = nil, offset: Int? = nil, options: RequestOptions = .init()) async throws -> Page<Invitation> {
@@ -755,26 +756,30 @@ public struct PublicationsResource: Sendable {
   /// for review), platform and `minViews`. Reads only.
   ///
   /// Operation `publications.list`; audience business; scope `publications:read`.
-  public func list(limit: Int? = nil, offset: Int? = nil, campaignId: String? = nil, status: String? = nil, platform: String? = nil, minViews: Int? = nil, sort: String? = nil, options: RequestOptions = .init()) async throws -> Page<PublicationWithCreator> {
+  public func list(limit: Int? = nil, offset: Int? = nil, campaignId: String? = nil, status: String? = nil, platform: String? = nil, creatorId: String? = nil, angle: String? = nil, minViews: Int? = nil, sort: String? = nil, options: RequestOptions = .init()) async throws -> Page<PublicationWithCreator> {
     var query: [String: String] = [:]
     query["limit"] = queryValue(limit)
     query["offset"] = queryValue(offset)
     query["campaignId"] = queryValue(campaignId)
     query["status"] = queryValue(status)
     query["platform"] = queryValue(platform)
+    query["creatorId"] = queryValue(creatorId)
+    query["angle"] = queryValue(angle)
     query["minViews"] = queryValue(minViews)
     query["sort"] = queryValue(sort)
     return try await client.call("publications.list", query: query, options: options).decode()
   }
 
   /// Every item of `list`, page after page, starting at the given position.
-  public func listAll(limit: Int? = nil, offset: Int? = nil, campaignId: String? = nil, status: String? = nil, platform: String? = nil, minViews: Int? = nil, sort: String? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<PublicationWithCreator, Error> {
+  public func listAll(limit: Int? = nil, offset: Int? = nil, campaignId: String? = nil, status: String? = nil, platform: String? = nil, creatorId: String? = nil, angle: String? = nil, minViews: Int? = nil, sort: String? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<PublicationWithCreator, Error> {
     var query: [String: String] = [:]
     query["limit"] = queryValue(limit)
     query["offset"] = queryValue(offset)
     query["campaignId"] = queryValue(campaignId)
     query["status"] = queryValue(status)
     query["platform"] = queryValue(platform)
+    query["creatorId"] = queryValue(creatorId)
+    query["angle"] = queryValue(angle)
     query["minViews"] = queryValue(minViews)
     query["sort"] = queryValue(sort)
     return client.paginate("publications.list", query: query, style: .offset, options: options)
@@ -789,7 +794,7 @@ public struct PublicationsResource: Sendable {
   ///
   /// Operation `publications.review`; audience business; scope `publications:write`, `money:write`; moves money
   /// (also needs `money:write`).
-  public func review(id: String, _ params: PublicationsReviewParams, options: RequestOptions = .init()) async throws -> Publication {
+  public func review(id: String, _ params: PublicationsReviewParams, options: RequestOptions = .init()) async throws -> PublicationsReviewData {
     return try await client.call("publications.review", path: ["id": id], body: params, options: options).data()
   }
 
@@ -1559,7 +1564,7 @@ public struct SandboxPublicationsResource: Sendable {
   /// approved draft, pass its `draftId`. Change the views later with sandbox.publications.set_views.
   ///
   /// Operation `sandbox.publications.submit`; audience business; scope `campaigns:write`.
-  public func submit(_ params: SandboxPublicationsSubmitParams, options: RequestOptions = .init()) async throws -> Publication {
+  public func submit(_ params: SandboxPublicationsSubmitParams, options: RequestOptions = .init()) async throws -> SandboxPublicationsSubmitData {
     return try await client.call("sandbox.publications.submit", body: params, options: options).data()
   }
 
@@ -1571,7 +1576,7 @@ public struct SandboxPublicationsResource: Sendable {
   /// passed.
   ///
   /// Operation `sandbox.publications.set_views`; audience business; scope `campaigns:write`.
-  public func setViews(id: String, _ params: SandboxPublicationsSetViewsParams, options: RequestOptions = .init()) async throws -> Publication {
+  public func setViews(id: String, _ params: SandboxPublicationsSetViewsParams, options: RequestOptions = .init()) async throws -> SandboxPublicationsSetViewsData {
     return try await client.call("sandbox.publications.set_views", path: ["id": id], body: params, options: options).data()
   }
 }
@@ -2020,6 +2025,8 @@ public struct OrganizationResource: Sendable {
 
   public var campaignDefaults: OrganizationCampaignDefaultsResource { OrganizationCampaignDefaultsResource(client: client) }
 
+  public var aiKey: OrganizationAiKeyResource { OrganizationAiKeyResource(client: client) }
+
   /// The token's organization
   ///
   /// The organization's profile and public company page (tagline, cover, accent colour, links, featured
@@ -2082,6 +2089,34 @@ public struct OrganizationCampaignDefaultsResource: Sendable {
   /// Operation `organization.campaign_defaults.update`; audience business; scope `organization:write`.
   public func update(_ params: OrganizationCampaignDefaultsUpdateParams = .init(), options: RequestOptions = .init()) async throws -> CampaignDefaults {
     return try await client.call("organization.campaign_defaults.update", body: params, options: options).data()
+  }
+}
+
+/// `organization.ai_key.*`
+public struct OrganizationAiKeyResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Save the organization's own Anthropic API key
+  ///
+  /// AI features run on the organization's own Anthropic key, never on one of ours: with a key saved, a creator's
+  /// draft is also read for prohibited claims made in other words, and Anthropic bills the key's owner for those
+  /// few calls. Without a key the drafts are still checked word for word. The key is checked with Anthropic first
+  /// (a wrong one is refused with `invalid`), stored encrypted, replaces any earlier key and is never returned:
+  /// organization.get only says `aiKeySet`. Needs a member who manages the organization.
+  ///
+  /// Operation `organization.ai_key.set`; audience business; scope `organization:write`.
+  public func set(_ params: OrganizationAiKeySetParams, options: RequestOptions = .init()) async throws -> OrganizationAiKeySetData {
+    return try await client.call("organization.ai_key.set", body: params, options: options).data()
+  }
+
+  /// Remove the organization's Anthropic API key
+  ///
+  /// Deletes the stored key. From then on drafts are checked for prohibited claims word for word only, and
+  /// nothing more is billed to the key. Checks already made stay on their drafts.
+  ///
+  /// Operation `organization.ai_key.remove`; audience business; scope `organization:write`; destructive.
+  public func remove(options: RequestOptions = .init()) async throws -> OrganizationAiKeyRemoveData {
+    return try await client.call("organization.ai_key.remove", options: options).data()
   }
 }
 
@@ -2802,6 +2837,8 @@ public struct CreatorUploadsResource: Sendable {
 public struct CreatorPublicationsResource: Sendable {
   let client: ClickAmbassadorClient
 
+  public var adCode: CreatorPublicationsAdCodeResource { CreatorPublicationsAdCodeResource(client: client) }
+
   /// The creator's submitted publications with their views
   ///
   /// Every clip the creator submitted, newest first: status, the reviewer's note, latest views, what it has
@@ -2836,7 +2873,7 @@ public struct CreatorPublicationsResource: Sendable {
   /// submitting. Costs nothing.
   ///
   /// Operation `creator.publications.submit`; audience creator; scope `content:write`; supports dry run.
-  public func submit(_ params: CreatorPublicationsSubmitParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorPublicationRow {
+  public func submit(_ params: CreatorPublicationsSubmitParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorPublicationsSubmitData {
     return try await client.call("creator.publications.submit", body: params, dryRun: dryRun, options: options).data()
   }
 
@@ -2857,8 +2894,26 @@ public struct CreatorPublicationsResource: Sendable {
   /// dispute instead.
   ///
   /// Operation `creator.publications.update`; audience creator; scope `content:write`.
-  public func update(id: String, _ params: CreatorPublicationsUpdateParams = .init(), options: RequestOptions = .init()) async throws -> CreatorPublicationRow {
+  public func update(id: String, _ params: CreatorPublicationsUpdateParams = .init(), options: RequestOptions = .init()) async throws -> CreatorPublicationsUpdateData {
     return try await client.call("creator.publications.update", path: ["id": id], body: params, options: options).data()
+  }
+}
+
+/// `creator.publications.ad_code.*`
+public struct CreatorPublicationsAdCodeResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Give the brand the ad code of a clip, or withdraw it
+  ///
+  /// In a campaign whose rights include paid ads (`rights.paidAds` on the publication), the brand needs the
+  /// creator's authorization to run each clip as an ad: on TikTok the Spark Ads code (the clip's Ad settings,
+  /// Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`; send null to withdraw
+  /// it. The brand reads it on the publication. Refused (422) where the campaign does not run ads. Moves no
+  /// money.
+  ///
+  /// Operation `creator.publications.ad_code.set`; audience creator; scope `content:write`.
+  public func set(id: String, _ params: CreatorPublicationsAdCodeSetParams, options: RequestOptions = .init()) async throws -> CreatorPublicationsAdCodeSetData {
+    return try await client.call("creator.publications.ad_code.set", path: ["id": id], body: params, options: options).data()
   }
 }
 
