@@ -271,9 +271,15 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_drafts_bulk_review() async throws {
+    let f = try Fixture("drafts.bulk_review")
+    _ = try await f.client.drafts.bulkReview(try f.body())
+    try f.verify()
+  }
+
   func test_publications_list() async throws {
     let f = try Fixture("publications.list")
-    _ = try await f.client.publications.list(campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", limit: 1, offset: 1, status: "submitted")
+    _ = try await f.client.publications.list(limit: 1, offset: 1, campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", status: "submitted", platform: "tiktok", minViews: 1, sort: "newest")
     try f.verify()
   }
 
@@ -343,6 +349,12 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_invoices_list() async throws {
+    let f = try Fixture("invoices.list")
+    _ = try await f.client.invoices.list()
+    try f.verify()
+  }
+
   func test_disputes_list() async throws {
     let f = try Fixture("disputes.list")
     _ = try await f.client.disputes.list(limit: 1, offset: 1, status: "open")
@@ -375,7 +387,7 @@ final class GeneratedOperationTests: XCTestCase {
 
   func test_creators_search() async throws {
     let f = try Fixture("creators.search")
-    _ = try await f.client.creators.search(platform: "tiktok", username: "text", category: "text", minFollowers: 1, maxFollowers: 1, verifiedFollowersOnly: true, country: "text", language: "text", verified: true, minVerifiedViews: 1, minCompletedCampaigns: 1, page: 1, pageSize: 1)
+    _ = try await f.client.creators.search(platform: "tiktok", username: "text", category: "text", minFollowers: 1, maxFollowers: 1, verifiedFollowersOnly: true, country: "text", audienceCountry: "text", minAudiencePercent: 1, language: "text", verified: true, minVerifiedViews: 1, minCompletedCampaigns: 1, page: 1, pageSize: 1)
     try f.verify()
   }
 
@@ -517,9 +529,69 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_webhooks_update() async throws {
+    let f = try Fixture("webhooks.update")
+    _ = try await f.client.webhooks.update(id: "id-id", try f.body())
+    try f.verify()
+  }
+
   func test_webhooks_delete() async throws {
     let f = try Fixture("webhooks.delete")
     _ = try await f.client.webhooks.delete(id: "id-id")
+    try f.verify()
+  }
+
+  func test_webhooks_rotate_secret() async throws {
+    let f = try Fixture("webhooks.rotate_secret")
+    _ = try await f.client.webhooks.rotateSecret(id: "id-id")
+    try f.verify()
+  }
+
+  func test_webhooks_test() async throws {
+    let f = try Fixture("webhooks.test")
+    _ = try await f.client.webhooks.test(id: "id-id")
+    try f.verify()
+  }
+
+  func test_webhooks_deliveries_list() async throws {
+    let f = try Fixture("webhooks.deliveries.list")
+    _ = try await f.client.webhooks.deliveries.list(id: "id-id", limit: 1)
+    try f.verify()
+  }
+
+  func test_sandbox_creators_list() async throws {
+    let f = try Fixture("sandbox.creators.list")
+    _ = try await f.client.sandbox.creators.list()
+    try f.verify()
+  }
+
+  func test_sandbox_creators_create() async throws {
+    let f = try Fixture("sandbox.creators.create")
+    _ = try await f.client.sandbox.creators.create(try f.body())
+    try f.verify()
+  }
+
+  func test_sandbox_join() async throws {
+    let f = try Fixture("sandbox.join")
+    _ = try await f.client.sandbox.join(try f.body())
+    try f.verify()
+  }
+
+  func test_sandbox_drafts_submit() async throws {
+    let f = try Fixture("sandbox.drafts.submit")
+    _ = try await f.client.sandbox.drafts.submit(try f.body())
+    try f.verify()
+  }
+
+  func test_sandbox_publications_submit() async throws {
+    let f = try Fixture("sandbox.publications.submit")
+    _ = try await f.client.sandbox.publications.submit(try f.body())
+    try f.verify()
+  }
+
+  func test_sandbox_publications_set_views() async throws {
+    let f = try Fixture("sandbox.publications.set_views")
+    _ = try await f.client.sandbox.publications.setViews(id: "id-id", try f.body())
     try f.verify()
   }
 

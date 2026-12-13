@@ -130,13 +130,15 @@ public struct AccountOrganization: Codable, Hashable, Sendable {
   public var country: String?
   public var contactEmail: String?
   public var platformFeeBps: Int?
+  public var creditLimitCents: Int
+  public var sandbox: Bool
   public var verifiedAt: Date?
   public var suspendedAt: Date?
   public var createdAt: Date
   /// One of: `owner`, `admin`, `campaign_manager`, `recruiter`, `analyst`, `finance`, `viewer`.
   public var role: String
 
-  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, role: String) {
+  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, creditLimitCents: Int, sandbox: Bool, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, role: String) {
     self.id = id
     self.kind = kind
     self.name = name
@@ -152,6 +154,8 @@ public struct AccountOrganization: Codable, Hashable, Sendable {
     self.country = country
     self.contactEmail = contactEmail
     self.platformFeeBps = platformFeeBps
+    self.creditLimitCents = creditLimitCents
+    self.sandbox = sandbox
     self.verifiedAt = verifiedAt
     self.suspendedAt = suspendedAt
     self.createdAt = createdAt
@@ -268,6 +272,7 @@ public struct Campaign: Codable, Hashable, Sendable {
   /// One of: `draft`, `pending_review`, `scheduled`, `active`, `paused`, `budget_exhausted`, `completed`,
   /// `cancelled`, `archived`.
   public var status: String
+  public var sandbox: Bool
   /// One of: `public`, `application`, `invite_only`.
   public var accessMode: String
   public var startsAt: Date?
@@ -289,7 +294,7 @@ public struct Campaign: Codable, Hashable, Sendable {
   public var publishedAt: Date?
   public var createdAt: Date
 
-  public init(id: String, orgId: String, brandId: String? = nil, type: String, name: String, description: String? = nil, status: String, accessMode: String, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String], industry: String? = nil, eligibility: [String: JSONValue], config: [String: JSONValue], brief: [String: JSONValue], presentation: [String: JSONValue], currency: String, budgetCents: Int, earnedCents: Int, paidCents: Int, moderationNote: String? = nil, createdBy: String? = nil, publishedAt: Date? = nil, createdAt: Date) {
+  public init(id: String, orgId: String, brandId: String? = nil, type: String, name: String, description: String? = nil, status: String, sandbox: Bool, accessMode: String, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String], industry: String? = nil, eligibility: [String: JSONValue], config: [String: JSONValue], brief: [String: JSONValue], presentation: [String: JSONValue], currency: String, budgetCents: Int, earnedCents: Int, paidCents: Int, moderationNote: String? = nil, createdBy: String? = nil, publishedAt: Date? = nil, createdAt: Date) {
     self.id = id
     self.orgId = orgId
     self.brandId = brandId
@@ -297,6 +302,7 @@ public struct Campaign: Codable, Hashable, Sendable {
     self.name = name
     self.description = description
     self.status = status
+    self.sandbox = sandbox
     self.accessMode = accessMode
     self.startsAt = startsAt
     self.endsAt = endsAt
@@ -517,19 +523,23 @@ public struct Invitation: Codable, Hashable, Sendable {
   public var creatorId: String?
   public var email: String?
   public var message: String?
+  public var followUpDays: [Int]
+  public var followUpsSent: Int
   /// One of: `pending`, `accepted`, `revoked`, `expired`.
   public var status: String
   public var expiresAt: Date?
   public var createdBy: String?
   public var createdAt: Date
 
-  public init(id: String, campaignId: String, token: String, creatorId: String? = nil, email: String? = nil, message: String? = nil, status: String, expiresAt: Date? = nil, createdBy: String? = nil, createdAt: Date) {
+  public init(id: String, campaignId: String, token: String, creatorId: String? = nil, email: String? = nil, message: String? = nil, followUpDays: [Int], followUpsSent: Int, status: String, expiresAt: Date? = nil, createdBy: String? = nil, createdAt: Date) {
     self.id = id
     self.campaignId = campaignId
     self.token = token
     self.creatorId = creatorId
     self.email = email
     self.message = message
+    self.followUpDays = followUpDays
+    self.followUpsSent = followUpsSent
     self.status = status
     self.expiresAt = expiresAt
     self.createdBy = createdBy
@@ -548,9 +558,13 @@ public struct ContentDraft: Codable, Hashable, Sendable {
   public var status: String
   /// Every version the creator sent with the answer it got, oldest first; the last is the current one
   public var rounds: [ContentDraftRoundsItem]
-  /// The current caption and hashtags against the brief: mentions, hashtags, disclosure, prohibited claims
+  /// The current version against the brief: mentions, hashtags, disclosure, prohibited claims (word for word, and
+  /// by meaning where a reader is configured), length and frame
   public var checks: [ContentDraftChecksItem]
   public var publicationId: String?
+  /// The published post compared with this draft (hashtags, length), where the platform lets the post be read;
+  /// null until then. Not ok: the publication waits for a reviewer and earns nothing meanwhile
+  public var postMatch: ContentDraftPostMatch?
   public var submittedAt: Date
   public var decidedAt: Date?
   public var createdAt: Date
@@ -558,7 +572,7 @@ public struct ContentDraft: Codable, Hashable, Sendable {
   public var creatorUsername: String
   public var campaignName: String
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, status: String, rounds: [ContentDraftRoundsItem], checks: [ContentDraftChecksItem], publicationId: String? = nil, submittedAt: Date, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, status: String, rounds: [ContentDraftRoundsItem], checks: [ContentDraftChecksItem], publicationId: String? = nil, postMatch: ContentDraftPostMatch? = nil, submittedAt: Date, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -568,6 +582,7 @@ public struct ContentDraft: Codable, Hashable, Sendable {
     self.rounds = rounds
     self.checks = checks
     self.publicationId = publicationId
+    self.postMatch = postMatch
     self.submittedAt = submittedAt
     self.decidedAt = decidedAt
     self.createdAt = createdAt
@@ -584,6 +599,10 @@ public struct ContentDraftRoundsItem: Codable, Hashable, Sendable {
   public var hashtags: [String]
   public var note: String?
   public var submittedAt: Date
+  /// Length of the video, as the upload stated it
+  public var durationSeconds: Double?
+  public var width: Int?
+  public var height: Int?
   /// One of: `approve`, `request_changes`, `reject`.
   public var decision: String?
   public var feedback: String?
@@ -592,13 +611,16 @@ public struct ContentDraftRoundsItem: Codable, Hashable, Sendable {
   /// `deadline`: approved because the review deadline passed One of: `review`, `deadline`.
   public var by: String?
 
-  public init(version: Int, url: String, caption: String? = nil, hashtags: [String], note: String? = nil, submittedAt: Date, decision: String? = nil, feedback: String? = nil, comments: [ContentDraftRoundsItemCommentsItem]? = nil, decidedAt: Date? = nil, by: String? = nil) {
+  public init(version: Int, url: String, caption: String? = nil, hashtags: [String], note: String? = nil, submittedAt: Date, durationSeconds: Double? = nil, width: Int? = nil, height: Int? = nil, decision: String? = nil, feedback: String? = nil, comments: [ContentDraftRoundsItemCommentsItem]? = nil, decidedAt: Date? = nil, by: String? = nil) {
     self.version = version
     self.url = url
     self.caption = caption
     self.hashtags = hashtags
     self.note = note
     self.submittedAt = submittedAt
+    self.durationSeconds = durationSeconds
+    self.width = width
+    self.height = height
     self.decision = decision
     self.feedback = feedback
     self.comments = comments
@@ -628,6 +650,18 @@ public struct ContentDraftChecksItem: Codable, Hashable, Sendable {
   }
 }
 
+public struct ContentDraftPostMatch: Codable, Hashable, Sendable {
+  public var checkedAt: Date
+  public var ok: Bool
+  public var problems: [String]
+
+  public init(checkedAt: Date, ok: Bool, problems: [String]) {
+    self.checkedAt = checkedAt
+    self.ok = ok
+    self.problems = problems
+  }
+}
+
 public struct PublicationWithCreator: Codable, Hashable, Sendable {
   public var id: String
   public var participationId: String
@@ -652,8 +686,10 @@ public struct PublicationWithCreator: Codable, Hashable, Sendable {
   public var creatorName: String
   public var creatorUsername: String
   public var accountHandle: String?
+  /// In the library listing
+  public var campaignName: String?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, creatorName: String, creatorUsername: String, accountHandle: String? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, creatorName: String, creatorUsername: String, accountHandle: String? = nil, campaignName: String? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -675,6 +711,7 @@ public struct PublicationWithCreator: Codable, Hashable, Sendable {
     self.creatorName = creatorName
     self.creatorUsername = creatorUsername
     self.accountHandle = accountHandle
+    self.campaignName = campaignName
   }
 }
 
@@ -1032,6 +1069,79 @@ public struct CampaignBudget: Codable, Hashable, Sendable {
   }
 }
 
+public struct Invoices: Codable, Hashable, Sendable {
+  public var credit: InvoicesCredit
+  public var invoices: [Invoice]
+
+  public init(credit: InvoicesCredit, invoices: [Invoice]) {
+    self.credit = credit
+    self.invoices = invoices
+  }
+}
+
+public struct InvoicesCredit: Codable, Hashable, Sendable {
+  /// Integer cents
+  public var limitCents: Int
+  /// Integer cents
+  public var usedCents: Int
+  /// Integer cents
+  public var availableCents: Int
+  public var overdue: Bool
+
+  public init(limitCents: Int, usedCents: Int, availableCents: Int, overdue: Bool) {
+    self.limitCents = limitCents
+    self.usedCents = usedCents
+    self.availableCents = availableCents
+    self.overdue = overdue
+  }
+}
+
+public struct Invoice: Codable, Hashable, Sendable {
+  public var id: String
+  public var orgId: String
+  public var period: String
+  public var amountCents: Int
+  public var currency: String
+  public var lines: [InvoiceLinesItem]
+  /// One of: `open`, `paid`, `void`.
+  public var status: String
+  public var provider: String
+  public var externalId: String?
+  public var payUrl: String?
+  public var dueAt: Date
+  public var paidAt: Date?
+  public var createdAt: Date
+
+  public init(id: String, orgId: String, period: String, amountCents: Int, currency: String, lines: [InvoiceLinesItem], status: String, provider: String, externalId: String? = nil, payUrl: String? = nil, dueAt: Date, paidAt: Date? = nil, createdAt: Date) {
+    self.id = id
+    self.orgId = orgId
+    self.period = period
+    self.amountCents = amountCents
+    self.currency = currency
+    self.lines = lines
+    self.status = status
+    self.provider = provider
+    self.externalId = externalId
+    self.payUrl = payUrl
+    self.dueAt = dueAt
+    self.paidAt = paidAt
+    self.createdAt = createdAt
+  }
+}
+
+public struct InvoiceLinesItem: Codable, Hashable, Sendable {
+  public var campaignId: String
+  public var name: String
+  /// Negative when reversed earnings are credited back
+  public var cents: Int
+
+  public init(campaignId: String, name: String, cents: Int) {
+    self.campaignId = campaignId
+    self.name = name
+    self.cents = cents
+  }
+}
+
 public struct Dispute: Codable, Hashable, Sendable {
   public var id: String
   public var raisedBy: String
@@ -1239,13 +1349,16 @@ public struct CreatorSearchResult: Codable, Hashable, Sendable {
   public var languages: [String]
   public var categories: [String]
   public var creatorTypes: [String]
+  /// Who watches, as the creator states it from their own platform analytics. Self-reported: Click Ambassador has
+  /// not checked it
+  public var audience: CreatorSearchResultAudience?
   public var socialAccounts: [SocialAccount]
   public var verifiedViews: Int
   /// One of: `prospect`, `contacted`, `interested`, `invitation_sent`, `registered`, `application_received`,
   /// `approved`, `active`, `inactive`.
   public var pipelineStatus: String?
 
-  public init(creatorId: String, username: String, displayName: String, avatarUrl: String? = nil, country: String? = nil, languages: [String], categories: [String], creatorTypes: [String], socialAccounts: [SocialAccount], verifiedViews: Int, pipelineStatus: String? = nil) {
+  public init(creatorId: String, username: String, displayName: String, avatarUrl: String? = nil, country: String? = nil, languages: [String], categories: [String], creatorTypes: [String], audience: CreatorSearchResultAudience? = nil, socialAccounts: [SocialAccount], verifiedViews: Int, pipelineStatus: String? = nil) {
     self.creatorId = creatorId
     self.username = username
     self.displayName = displayName
@@ -1254,9 +1367,24 @@ public struct CreatorSearchResult: Codable, Hashable, Sendable {
     self.languages = languages
     self.categories = categories
     self.creatorTypes = creatorTypes
+    self.audience = audience
     self.socialAccounts = socialAccounts
     self.verifiedViews = verifiedViews
     self.pipelineStatus = pipelineStatus
+  }
+}
+
+public struct CreatorSearchResultAudience: Codable, Hashable, Sendable {
+  /// Percent of the audience per country, five at most
+  public var countries: [String: Int]?
+  /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
+  public var ageGroup: String?
+  public var femalePercent: Int?
+
+  public init(countries: [String: Int]? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+    self.countries = countries
+    self.ageGroup = ageGroup
+    self.femalePercent = femalePercent
   }
 }
 
@@ -1696,17 +1824,82 @@ public struct WebhookWithSecret: Codable, Hashable, Sendable {
   public var orgId: String
   public var url: String
   public var events: [String]
+  /// Failed attempts in a row; 25 pause the address
+  public var failures: Int
+  public var disabledAt: Date?
+  public var disabledReason: String?
   public var createdAt: Date
   /// Signs every delivery. Shown only here
   public var secret: String
 
-  public init(id: String, orgId: String, url: String, events: [String], createdAt: Date, secret: String) {
+  public init(id: String, orgId: String, url: String, events: [String], failures: Int, disabledAt: Date? = nil, disabledReason: String? = nil, createdAt: Date, secret: String) {
     self.id = id
     self.orgId = orgId
     self.url = url
     self.events = events
+    self.failures = failures
+    self.disabledAt = disabledAt
+    self.disabledReason = disabledReason
     self.createdAt = createdAt
     self.secret = secret
+  }
+}
+
+public struct WebhookDelivery: Codable, Hashable, Sendable {
+  public var id: String
+  public var endpointId: String
+  public var eventId: String
+  public var eventType: String
+  public var attempts: Int
+  public var status: Int?
+  public var error: String?
+  public var deliveredAt: Date?
+  public var createdAt: Date
+
+  public init(id: String, endpointId: String, eventId: String, eventType: String, attempts: Int, status: Int? = nil, error: String? = nil, deliveredAt: Date? = nil, createdAt: Date) {
+    self.id = id
+    self.endpointId = endpointId
+    self.eventId = eventId
+    self.eventType = eventType
+    self.attempts = attempts
+    self.status = status
+    self.error = error
+    self.deliveredAt = deliveredAt
+    self.createdAt = createdAt
+  }
+}
+
+public struct TestCreator: Codable, Hashable, Sendable {
+  public var id: String
+  public var username: String
+  public var displayName: String
+  public var country: String?
+  public var createdAt: Date
+  public var accounts: [TestCreatorAccountsItem]
+
+  public init(id: String, username: String, displayName: String, country: String? = nil, createdAt: Date, accounts: [TestCreatorAccountsItem]) {
+    self.id = id
+    self.username = username
+    self.displayName = displayName
+    self.country = country
+    self.createdAt = createdAt
+    self.accounts = accounts
+  }
+}
+
+public struct TestCreatorAccountsItem: Codable, Hashable, Sendable {
+  /// The socialAccountId of this creator on the platform
+  public var id: String
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var handle: String
+  public var followers: Int?
+
+  public init(id: String, platform: String, handle: String, followers: Int? = nil) {
+    self.id = id
+    self.platform = platform
+    self.handle = handle
+    self.followers = followers
   }
 }
 
@@ -2286,6 +2479,8 @@ public struct Organization: Codable, Hashable, Sendable {
   public var country: String?
   public var contactEmail: String?
   public var platformFeeBps: Int?
+  public var creditLimitCents: Int
+  public var sandbox: Bool
   public var verifiedAt: Date?
   public var suspendedAt: Date?
   public var createdAt: Date
@@ -2294,7 +2489,7 @@ public struct Organization: Codable, Hashable, Sendable {
   /// From public reviews by creators; null without any
   public var rating: OrganizationRating?
 
-  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, socialLinks: [OrganizationSocialLinksItem], featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, role: String, rating: OrganizationRating? = nil) {
+  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, socialLinks: [OrganizationSocialLinksItem], featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, creditLimitCents: Int, sandbox: Bool, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, role: String, rating: OrganizationRating? = nil) {
     self.id = id
     self.kind = kind
     self.name = name
@@ -2311,6 +2506,8 @@ public struct Organization: Codable, Hashable, Sendable {
     self.country = country
     self.contactEmail = contactEmail
     self.platformFeeBps = platformFeeBps
+    self.creditLimitCents = creditLimitCents
+    self.sandbox = sandbox
     self.verifiedAt = verifiedAt
     self.suspendedAt = suspendedAt
     self.createdAt = createdAt
@@ -2408,6 +2605,9 @@ public struct CreatorProfile: Codable, Hashable, Sendable {
   public var preferredPlatforms: [String]
   public var creatorTypes: [String]
   public var audienceNotes: String?
+  /// Who watches, as the creator states it from their own platform analytics. Self-reported: Click Ambassador has
+  /// not checked it
+  public var audience: CreatorProfileAudience?
   /// One of: `open`, `limited`, `unavailable`.
   public var availability: String
   public var links: [CreatorProfileLinksItem]
@@ -2422,7 +2622,7 @@ public struct CreatorProfile: Codable, Hashable, Sendable {
   public var createdAt: Date
   public var socialAccounts: [CreatorSocialAccount]
 
-  public init(id: String, username: String, displayName: String, bio: String? = nil, avatarUrl: String? = nil, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, country: String? = nil, languages: [String], categories: [String], preferredPlatforms: [String], creatorTypes: [String], audienceNotes: String? = nil, availability: String, links: [CreatorProfileLinksItem], sections: CreatorProfileSections, featuredAccountIds: [String], listedPublicly: Bool, payoutsEnabled: Bool, suspendedAt: Date? = nil, createdAt: Date, socialAccounts: [CreatorSocialAccount]) {
+  public init(id: String, username: String, displayName: String, bio: String? = nil, avatarUrl: String? = nil, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, country: String? = nil, languages: [String], categories: [String], preferredPlatforms: [String], creatorTypes: [String], audienceNotes: String? = nil, audience: CreatorProfileAudience? = nil, availability: String, links: [CreatorProfileLinksItem], sections: CreatorProfileSections, featuredAccountIds: [String], listedPublicly: Bool, payoutsEnabled: Bool, suspendedAt: Date? = nil, createdAt: Date, socialAccounts: [CreatorSocialAccount]) {
     self.id = id
     self.username = username
     self.displayName = displayName
@@ -2437,6 +2637,7 @@ public struct CreatorProfile: Codable, Hashable, Sendable {
     self.preferredPlatforms = preferredPlatforms
     self.creatorTypes = creatorTypes
     self.audienceNotes = audienceNotes
+    self.audience = audience
     self.availability = availability
     self.links = links
     self.sections = sections
@@ -2446,6 +2647,20 @@ public struct CreatorProfile: Codable, Hashable, Sendable {
     self.suspendedAt = suspendedAt
     self.createdAt = createdAt
     self.socialAccounts = socialAccounts
+  }
+}
+
+public struct CreatorProfileAudience: Codable, Hashable, Sendable {
+  /// Percent of the audience per country, five at most
+  public var countries: [String: Int]?
+  /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
+  public var ageGroup: String?
+  public var femalePercent: Int?
+
+  public init(countries: [String: Int]? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+    self.countries = countries
+    self.ageGroup = ageGroup
+    self.femalePercent = femalePercent
   }
 }
 
@@ -3095,6 +3310,12 @@ public struct CreatorCampaignOfferBrief: Codable, Hashable, Sendable {
   public var angles: [String]
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
+  /// Shortest clip accepted, in seconds; drafts are checked against it
+  public var minSeconds: Int?
+  /// Longest clip accepted, in seconds; drafts are checked against it
+  public var maxSeconds: Int?
+  /// The frame a clip must have; drafts are checked against it One of: `9:16`, `16:9`, `1:1`, `4:5`.
+  public var aspectRatio: String?
   /// Captions, format, watermark and similar rules
   public var editingRequirements: String?
   /// A note per platform, keyed by platform name
@@ -3106,7 +3327,7 @@ public struct CreatorCampaignOfferBrief: Codable, Hashable, Sendable {
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
@@ -3114,6 +3335,9 @@ public struct CreatorCampaignOfferBrief: Codable, Hashable, Sendable {
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
     self.lengthGuidance = lengthGuidance
+    self.minSeconds = minSeconds
+    self.maxSeconds = maxSeconds
+    self.aspectRatio = aspectRatio
     self.editingRequirements = editingRequirements
     self.platformNotes = platformNotes
     self.disclosure = disclosure
@@ -3284,6 +3508,12 @@ public struct CreatorInvitationPreviewCampaignBrief: Codable, Hashable, Sendable
   public var angles: [String]
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
+  /// Shortest clip accepted, in seconds; drafts are checked against it
+  public var minSeconds: Int?
+  /// Longest clip accepted, in seconds; drafts are checked against it
+  public var maxSeconds: Int?
+  /// The frame a clip must have; drafts are checked against it One of: `9:16`, `16:9`, `1:1`, `4:5`.
+  public var aspectRatio: String?
   /// Captions, format, watermark and similar rules
   public var editingRequirements: String?
   /// A note per platform, keyed by platform name
@@ -3295,7 +3525,7 @@ public struct CreatorInvitationPreviewCampaignBrief: Codable, Hashable, Sendable
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
@@ -3303,6 +3533,9 @@ public struct CreatorInvitationPreviewCampaignBrief: Codable, Hashable, Sendable
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
     self.lengthGuidance = lengthGuidance
+    self.minSeconds = minSeconds
+    self.maxSeconds = maxSeconds
+    self.aspectRatio = aspectRatio
     self.editingRequirements = editingRequirements
     self.platformNotes = platformNotes
     self.disclosure = disclosure
@@ -3497,9 +3730,12 @@ public struct CreatorDraft: Codable, Hashable, Sendable {
   public var status: String
   /// Every version sent with the answer it got, oldest first; the last is the current one
   public var rounds: [CreatorDraftRoundsItem]
-  /// The current caption and hashtags against the brief; fix what is not ok before the reviewer has to ask
+  /// The current version against the brief; fix what is not ok before the reviewer has to ask
   public var checks: [CreatorDraftChecksItem]
   public var publicationId: String?
+  /// The published post compared with this draft (hashtags, length), where the platform lets the post be read;
+  /// null until then. Not ok: the publication waits for a reviewer and earns nothing meanwhile
+  public var postMatch: CreatorDraftPostMatch?
   public var submittedAt: Date
   public var decidedAt: Date?
   public var createdAt: Date
@@ -3507,7 +3743,7 @@ public struct CreatorDraft: Codable, Hashable, Sendable {
   public var creatorUsername: String
   public var campaignName: String
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, status: String, rounds: [CreatorDraftRoundsItem], checks: [CreatorDraftChecksItem], publicationId: String? = nil, submittedAt: Date, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, status: String, rounds: [CreatorDraftRoundsItem], checks: [CreatorDraftChecksItem], publicationId: String? = nil, postMatch: CreatorDraftPostMatch? = nil, submittedAt: Date, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -3517,6 +3753,7 @@ public struct CreatorDraft: Codable, Hashable, Sendable {
     self.rounds = rounds
     self.checks = checks
     self.publicationId = publicationId
+    self.postMatch = postMatch
     self.submittedAt = submittedAt
     self.decidedAt = decidedAt
     self.createdAt = createdAt
@@ -3533,6 +3770,10 @@ public struct CreatorDraftRoundsItem: Codable, Hashable, Sendable {
   public var hashtags: [String]
   public var note: String?
   public var submittedAt: Date
+  /// Length of the video, as the upload stated it
+  public var durationSeconds: Double?
+  public var width: Int?
+  public var height: Int?
   /// One of: `approve`, `request_changes`, `reject`.
   public var decision: String?
   /// The reviewer's note
@@ -3542,13 +3783,16 @@ public struct CreatorDraftRoundsItem: Codable, Hashable, Sendable {
   /// `deadline`: approved because the business did not answer in time One of: `review`, `deadline`.
   public var by: String?
 
-  public init(version: Int, url: String, caption: String? = nil, hashtags: [String], note: String? = nil, submittedAt: Date, decision: String? = nil, feedback: String? = nil, comments: [CreatorDraftRoundsItemCommentsItem]? = nil, decidedAt: Date? = nil, by: String? = nil) {
+  public init(version: Int, url: String, caption: String? = nil, hashtags: [String], note: String? = nil, submittedAt: Date, durationSeconds: Double? = nil, width: Int? = nil, height: Int? = nil, decision: String? = nil, feedback: String? = nil, comments: [CreatorDraftRoundsItemCommentsItem]? = nil, decidedAt: Date? = nil, by: String? = nil) {
     self.version = version
     self.url = url
     self.caption = caption
     self.hashtags = hashtags
     self.note = note
     self.submittedAt = submittedAt
+    self.durationSeconds = durationSeconds
+    self.width = width
+    self.height = height
     self.decision = decision
     self.feedback = feedback
     self.comments = comments
@@ -3575,6 +3819,18 @@ public struct CreatorDraftChecksItem: Codable, Hashable, Sendable {
   public init(rule: String, ok: Bool) {
     self.rule = rule
     self.ok = ok
+  }
+}
+
+public struct CreatorDraftPostMatch: Codable, Hashable, Sendable {
+  public var checkedAt: Date
+  public var ok: Bool
+  public var problems: [String]
+
+  public init(checkedAt: Date, ok: Bool, problems: [String]) {
+    self.checkedAt = checkedAt
+    self.ok = ok
+    self.problems = problems
   }
 }
 
@@ -4487,6 +4743,12 @@ public struct PublicCampaignBrief: Codable, Hashable, Sendable {
   public var angles: [String]
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
+  /// Shortest clip accepted, in seconds; drafts are checked against it
+  public var minSeconds: Int?
+  /// Longest clip accepted, in seconds; drafts are checked against it
+  public var maxSeconds: Int?
+  /// The frame a clip must have; drafts are checked against it One of: `9:16`, `16:9`, `1:1`, `4:5`.
+  public var aspectRatio: String?
   /// Captions, format, watermark and similar rules
   public var editingRequirements: String?
   /// A note per platform, keyed by platform name
@@ -4498,7 +4760,7 @@ public struct PublicCampaignBrief: Codable, Hashable, Sendable {
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
@@ -4506,6 +4768,9 @@ public struct PublicCampaignBrief: Codable, Hashable, Sendable {
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
     self.lengthGuidance = lengthGuidance
+    self.minSeconds = minSeconds
+    self.maxSeconds = maxSeconds
+    self.aspectRatio = aspectRatio
     self.editingRequirements = editingRequirements
     self.platformNotes = platformNotes
     self.disclosure = disclosure
@@ -4753,12 +5018,15 @@ public struct PublicCreator: Codable, Hashable, Sendable {
   /// The sections the creator shows, in their order; a hidden section's data is empty
   public var sections: [String]
   public var audienceNotes: String?
+  /// Who watches, as the creator states it from their own platform analytics. Self-reported: Click Ambassador has
+  /// not checked it
+  public var audience: PublicCreatorAudience?
   public var links: [PublicCreatorLinksItem]
   public var portfolio: [PublicCreatorPortfolioItem]
   public var packages: [PublicPackageSummary]
   public var reviews: [PublicReview]
 
-  public init(id: String, username: String, displayName: String, bio: String? = nil, avatarUrl: String? = nil, country: String? = nil, languages: [String], categories: [String], creatorTypes: [String], socialAccounts: [PublicCreatorSocialAccountsItem], trackRecord: PublicCreatorTrackRecord, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, availability: String, level: CreatorLevel, rating: CreatorRating? = nil, sections: [String], audienceNotes: String? = nil, links: [PublicCreatorLinksItem], portfolio: [PublicCreatorPortfolioItem], packages: [PublicPackageSummary], reviews: [PublicReview]) {
+  public init(id: String, username: String, displayName: String, bio: String? = nil, avatarUrl: String? = nil, country: String? = nil, languages: [String], categories: [String], creatorTypes: [String], socialAccounts: [PublicCreatorSocialAccountsItem], trackRecord: PublicCreatorTrackRecord, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, availability: String, level: CreatorLevel, rating: CreatorRating? = nil, sections: [String], audienceNotes: String? = nil, audience: PublicCreatorAudience? = nil, links: [PublicCreatorLinksItem], portfolio: [PublicCreatorPortfolioItem], packages: [PublicPackageSummary], reviews: [PublicReview]) {
     self.id = id
     self.username = username
     self.displayName = displayName
@@ -4778,6 +5046,7 @@ public struct PublicCreator: Codable, Hashable, Sendable {
     self.rating = rating
     self.sections = sections
     self.audienceNotes = audienceNotes
+    self.audience = audience
     self.links = links
     self.portfolio = portfolio
     self.packages = packages
@@ -4819,6 +5088,20 @@ public struct PublicCreatorTrackRecord: Codable, Hashable, Sendable {
     self.verifiedPublications = verifiedPublications
     self.verifiedViews = verifiedViews
     self.approvalRate = approvalRate
+  }
+}
+
+public struct PublicCreatorAudience: Codable, Hashable, Sendable {
+  /// Percent of the audience per country, five at most
+  public var countries: [String: Int]?
+  /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
+  public var ageGroup: String?
+  public var femalePercent: Int?
+
+  public init(countries: [String: Int]? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+    self.countries = countries
+    self.ageGroup = ageGroup
+    self.femalePercent = femalePercent
   }
 }
 
@@ -4983,8 +5266,12 @@ public struct OrganizationsCreateParams: Codable, Hashable, Sendable {
   public var contactEmail: String?
   /// The first brand; the organization's name when absent
   public var brandName: String?
+  /// Make it a sandbox, for good: it funds campaigns with test money, its campaigns never reach the marketplace
+  /// or real creators, and the sandbox.* operations act for test creators (join, send drafts, post clips with any
+  /// number of views). Nothing in it is ever charged or paid out
+  public var sandbox: Bool?
 
-  public init(name: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, country: String? = nil, contactEmail: String? = nil, brandName: String? = nil) {
+  public init(name: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, country: String? = nil, contactEmail: String? = nil, brandName: String? = nil, sandbox: Bool? = nil) {
     self.name = name
     self.website = website
     self.industry = industry
@@ -4993,6 +5280,7 @@ public struct OrganizationsCreateParams: Codable, Hashable, Sendable {
     self.country = country
     self.contactEmail = contactEmail
     self.brandName = brandName
+    self.sandbox = sandbox
   }
 }
 
@@ -5116,6 +5404,12 @@ public struct CampaignsCreateParamsBrief: Codable, Hashable, Sendable {
   public var angles: [String]?
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
+  /// Shortest clip accepted, in seconds; drafts are checked against it
+  public var minSeconds: Int?
+  /// Longest clip accepted, in seconds; drafts are checked against it
+  public var maxSeconds: Int?
+  /// The frame a clip must have; drafts are checked against it One of: `9:16`, `16:9`, `1:1`, `4:5`.
+  public var aspectRatio: String?
   /// Captions, format, watermark and similar rules
   public var editingRequirements: String?
   /// A note per platform, keyed by platform name
@@ -5127,7 +5421,7 @@ public struct CampaignsCreateParamsBrief: Codable, Hashable, Sendable {
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]?
 
-  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [String]? = nil, lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
+  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [String]? = nil, lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
@@ -5135,6 +5429,9 @@ public struct CampaignsCreateParamsBrief: Codable, Hashable, Sendable {
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
     self.lengthGuidance = lengthGuidance
+    self.minSeconds = minSeconds
+    self.maxSeconds = maxSeconds
+    self.aspectRatio = aspectRatio
     self.editingRequirements = editingRequirements
     self.platformNotes = platformNotes
     self.disclosure = disclosure
@@ -5264,6 +5561,12 @@ public struct CampaignsUpdateParamsBrief: Codable, Hashable, Sendable {
   public var angles: [String]?
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
+  /// Shortest clip accepted, in seconds; drafts are checked against it
+  public var minSeconds: Int?
+  /// Longest clip accepted, in seconds; drafts are checked against it
+  public var maxSeconds: Int?
+  /// The frame a clip must have; drafts are checked against it One of: `9:16`, `16:9`, `1:1`, `4:5`.
+  public var aspectRatio: String?
   /// Captions, format, watermark and similar rules
   public var editingRequirements: String?
   /// A note per platform, keyed by platform name
@@ -5275,7 +5578,7 @@ public struct CampaignsUpdateParamsBrief: Codable, Hashable, Sendable {
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]?
 
-  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [String]? = nil, lengthGuidance: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
+  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [String]? = nil, lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
@@ -5283,6 +5586,9 @@ public struct CampaignsUpdateParamsBrief: Codable, Hashable, Sendable {
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
     self.lengthGuidance = lengthGuidance
+    self.minSeconds = minSeconds
+    self.maxSeconds = maxSeconds
+    self.aspectRatio = aspectRatio
     self.editingRequirements = editingRequirements
     self.platformNotes = platformNotes
     self.disclosure = disclosure
@@ -5457,14 +5763,22 @@ public struct ParticipationsActivityBonusPayData: Codable, Hashable, Sendable {
 
 public struct InvitationsCreateParams: Codable, Hashable, Sendable {
   public var campaignId: String
+  /// People who are not on the platform yet: each gets an email with their own link Everyone on one of the
+  /// organization's creator lists (creator_lists.list) The active and completed creators of another campaign,
+  /// best first: invite a clipping campaign's top clippers into a referral program
   public var target: JSONValue
+  /// A personal note in the invitation. {name}, {username}, {campaign} and {brand} are filled in for each creator
   public var message: String?
+  /// Send the invitation again this many days after it was created while it is unanswered, like [3, 7];
+  /// ascending, three at most
+  public var followUpDays: [Int]?
   public var expiresAt: Date?
 
-  public init(campaignId: String, target: JSONValue, message: String? = nil, expiresAt: Date? = nil) {
+  public init(campaignId: String, target: JSONValue, message: String? = nil, followUpDays: [Int]? = nil, expiresAt: Date? = nil) {
     self.campaignId = campaignId
     self.target = target
     self.message = message
+    self.followUpDays = followUpDays
     self.expiresAt = expiresAt
   }
 }
@@ -5554,6 +5868,53 @@ public struct DraftsRejectParamsCommentsItem: Codable, Hashable, Sendable {
   }
 }
 
+public struct DraftsBulkReviewParams: Codable, Hashable, Sendable {
+  /// What the creator reads
+  public var note: String?
+  public var comments: [DraftsBulkReviewParamsCommentsItem]?
+  public var draftIds: [String]
+  /// One of: `approve`, `request_changes`, `reject`.
+  public var decision: String
+
+  public init(note: String? = nil, comments: [DraftsBulkReviewParamsCommentsItem]? = nil, draftIds: [String], decision: String) {
+    self.note = note
+    self.comments = comments
+    self.draftIds = draftIds
+    self.decision = decision
+  }
+}
+
+public struct DraftsBulkReviewParamsCommentsItem: Codable, Hashable, Sendable {
+  /// Where in the video, in seconds
+  public var atSeconds: Double?
+  public var text: String
+
+  public init(atSeconds: Double? = nil, text: String) {
+    self.atSeconds = atSeconds
+    self.text = text
+  }
+}
+
+public struct DraftsBulkReviewData: Codable, Hashable, Sendable {
+  public var results: [DraftsBulkReviewDataResultsItem]
+
+  public init(results: [DraftsBulkReviewDataResultsItem]) {
+    self.results = results
+  }
+}
+
+public struct DraftsBulkReviewDataResultsItem: Codable, Hashable, Sendable {
+  public var id: String
+  public var ok: Bool
+  public var error: String?
+
+  public init(id: String, ok: Bool, error: String? = nil) {
+    self.id = id
+    self.ok = ok
+    self.error = error
+  }
+}
+
 public struct PublicationsReviewParams: Codable, Hashable, Sendable {
   /// One of: `approve`, `reject`, `request_changes`, `flag`.
   public var decision: String
@@ -5613,8 +5974,16 @@ public struct ConversionsListResponseTotals: Codable, Hashable, Sendable {
   public var costPerAcquisitionCents: Int?
   /// Integer cents
   public var revenuePerAmbassadorCents: Int?
+  /// Conversions that are a lead or a sign-up
+  public var signups: Int
+  /// Conversions that are a first payment; renewals are not counted
+  public var purchases: Int
+  /// All commissions of the campaign divided by its sign-ups; null without one Integer cents
+  public var costPerSignupCents: Int?
+  /// All commissions of the campaign divided by its purchases; null without one Integer cents
+  public var costPerCustomerCents: Int?
 
-  public init(clicks: Int, uniqueClicks: Int? = nil, conversions: Int, approvedConversions: Int, rejectedConversions: Int, refundedConversions: Int, conversionRate: Double? = nil, revenueCents: Int, commissionCents: Int, costPerAcquisitionCents: Int? = nil, revenuePerAmbassadorCents: Int? = nil) {
+  public init(clicks: Int, uniqueClicks: Int? = nil, conversions: Int, approvedConversions: Int, rejectedConversions: Int, refundedConversions: Int, conversionRate: Double? = nil, revenueCents: Int, commissionCents: Int, costPerAcquisitionCents: Int? = nil, revenuePerAmbassadorCents: Int? = nil, signups: Int, purchases: Int, costPerSignupCents: Int? = nil, costPerCustomerCents: Int? = nil) {
     self.clicks = clicks
     self.uniqueClicks = uniqueClicks
     self.conversions = conversions
@@ -5626,6 +5995,10 @@ public struct ConversionsListResponseTotals: Codable, Hashable, Sendable {
     self.commissionCents = commissionCents
     self.costPerAcquisitionCents = costPerAcquisitionCents
     self.revenuePerAmbassadorCents = revenuePerAmbassadorCents
+    self.signups = signups
+    self.purchases = purchases
+    self.costPerSignupCents = costPerSignupCents
+    self.costPerCustomerCents = costPerCustomerCents
   }
 }
 
@@ -6003,13 +6376,20 @@ public struct WebhooksListItem: Codable, Hashable, Sendable {
   public var orgId: String
   public var url: String
   public var events: [String]
+  /// Failed attempts in a row; 25 pause the address
+  public var failures: Int
+  public var disabledAt: Date?
+  public var disabledReason: String?
   public var createdAt: Date
 
-  public init(id: String, orgId: String, url: String, events: [String], createdAt: Date) {
+  public init(id: String, orgId: String, url: String, events: [String], failures: Int, disabledAt: Date? = nil, disabledReason: String? = nil, createdAt: Date) {
     self.id = id
     self.orgId = orgId
     self.url = url
     self.events = events
+    self.failures = failures
+    self.disabledAt = disabledAt
+    self.disabledReason = disabledReason
     self.createdAt = createdAt
   }
 }
@@ -6026,12 +6406,158 @@ public struct WebhooksCreateParams: Codable, Hashable, Sendable {
   }
 }
 
+public struct WebhooksUpdateParams: Codable, Hashable, Sendable {
+  public var url: String?
+  public var events: [String]?
+  public var enabled: Bool?
+
+  public init(url: String? = nil, events: [String]? = nil, enabled: Bool? = nil) {
+    self.url = url
+    self.events = events
+    self.enabled = enabled
+  }
+}
+
+public struct WebhooksUpdateData: Codable, Hashable, Sendable {
+  public var id: String
+  public var orgId: String
+  public var url: String
+  public var events: [String]
+  /// Failed attempts in a row; 25 pause the address
+  public var failures: Int
+  public var disabledAt: Date?
+  public var disabledReason: String?
+  public var createdAt: Date
+
+  public init(id: String, orgId: String, url: String, events: [String], failures: Int, disabledAt: Date? = nil, disabledReason: String? = nil, createdAt: Date) {
+    self.id = id
+    self.orgId = orgId
+    self.url = url
+    self.events = events
+    self.failures = failures
+    self.disabledAt = disabledAt
+    self.disabledReason = disabledReason
+    self.createdAt = createdAt
+  }
+}
+
 public struct WebhooksDeleteData: Codable, Hashable, Sendable {
   /// Always `True`.
   public var deleted: Bool
 
   public init(deleted: Bool) {
     self.deleted = deleted
+  }
+}
+
+public struct WebhooksTestData: Codable, Hashable, Sendable {
+  public var ok: Bool
+  public var status: Int?
+  public var error: String?
+
+  public init(ok: Bool, status: Int? = nil, error: String? = nil) {
+    self.ok = ok
+    self.status = status
+    self.error = error
+  }
+}
+
+public struct SandboxCreatorsCreateParams: Codable, Hashable, Sendable {
+  public var displayName: String?
+  /// ISO 3166-1 alpha-2, US when absent; decides cpmCentsByCountry and country eligibility
+  public var country: String?
+  public var accounts: [SandboxCreatorsCreateParamsAccountsItem]?
+
+  public init(displayName: String? = nil, country: String? = nil, accounts: [SandboxCreatorsCreateParamsAccountsItem]? = nil) {
+    self.displayName = displayName
+    self.country = country
+    self.accounts = accounts
+  }
+}
+
+public struct SandboxCreatorsCreateParamsAccountsItem: Codable, Hashable, Sendable {
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  /// 10,000 when absent
+  public var followers: Int?
+
+  public init(platform: String, followers: Int? = nil) {
+    self.platform = platform
+    self.followers = followers
+  }
+}
+
+public struct SandboxJoinParams: Codable, Hashable, Sendable {
+  public var campaignId: String
+  /// A test creator (sandbox.creators.list)
+  public var creatorId: String
+  public var applicationNote: String?
+  /// Answers to the campaign's application questions, by question id
+  public var answers: [String: String]?
+
+  public init(campaignId: String, creatorId: String, applicationNote: String? = nil, answers: [String: String]? = nil) {
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.applicationNote = applicationNote
+    self.answers = answers
+  }
+}
+
+public struct SandboxDraftsSubmitParams: Codable, Hashable, Sendable {
+  public var campaignId: String
+  public var creatorId: String
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  /// Any address: nothing is fetched
+  public var url: String
+  public var caption: String?
+  public var hashtags: [String]?
+  public var note: String?
+  public var durationSeconds: Double?
+  public var width: Int?
+  public var height: Int?
+
+  public init(campaignId: String, creatorId: String, platform: String, url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil, durationSeconds: Double? = nil, width: Int? = nil, height: Int? = nil) {
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.platform = platform
+    self.url = url
+    self.caption = caption
+    self.hashtags = hashtags
+    self.note = note
+    self.durationSeconds = durationSeconds
+    self.width = width
+    self.height = height
+  }
+}
+
+public struct SandboxPublicationsSubmitParams: Codable, Hashable, Sendable {
+  public var campaignId: String
+  public var creatorId: String
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  /// 0 when absent
+  public var views: Int?
+  /// The approved draft this clip was made from; when absent, the creator's newest approved draft without a post
+  /// is used
+  public var draftId: String?
+
+  public init(campaignId: String, creatorId: String, platform: String, views: Int? = nil, draftId: String? = nil) {
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.platform = platform
+    self.views = views
+    self.draftId = draftId
+  }
+}
+
+public struct SandboxPublicationsSetViewsParams: Codable, Hashable, Sendable {
+  public var views: Int
+  public var removed: Bool?
+
+  public init(views: Int, removed: Bool? = nil) {
+    self.views = views
+    self.removed = removed
   }
 }
 
@@ -6523,6 +7049,9 @@ public struct ProfileUpdateParams: Codable, Hashable, Sendable {
   public var headline: String?
   public var location: String?
   public var audienceNotes: String?
+  /// Figures from your own platform analytics. Shown as self-reported, in the Audience section of your profile,
+  /// and businesses can search by audience country
+  public var audience: ProfileUpdateParamsAudience?
   /// One of: `open`, `limited`, `unavailable`.
   public var availability: String?
   public var links: [ProfileUpdateParamsLinksItem]?
@@ -6537,7 +7066,7 @@ public struct ProfileUpdateParams: Codable, Hashable, Sendable {
   public var creatorTypes: [String]?
   public var listedPublicly: Bool?
 
-  public init(username: String? = nil, displayName: String? = nil, bio: String? = nil, avatarUrl: String? = nil, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, audienceNotes: String? = nil, availability: String? = nil, links: [ProfileUpdateParamsLinksItem]? = nil, sections: ProfileUpdateParamsSections? = nil, featuredAccountIds: [String]? = nil, country: String? = nil, languages: [String]? = nil, categories: [String]? = nil, preferredPlatforms: [String]? = nil, creatorTypes: [String]? = nil, listedPublicly: Bool? = nil) {
+  public init(username: String? = nil, displayName: String? = nil, bio: String? = nil, avatarUrl: String? = nil, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, audienceNotes: String? = nil, audience: ProfileUpdateParamsAudience? = nil, availability: String? = nil, links: [ProfileUpdateParamsLinksItem]? = nil, sections: ProfileUpdateParamsSections? = nil, featuredAccountIds: [String]? = nil, country: String? = nil, languages: [String]? = nil, categories: [String]? = nil, preferredPlatforms: [String]? = nil, creatorTypes: [String]? = nil, listedPublicly: Bool? = nil) {
     self.username = username
     self.displayName = displayName
     self.bio = bio
@@ -6546,6 +7075,7 @@ public struct ProfileUpdateParams: Codable, Hashable, Sendable {
     self.headline = headline
     self.location = location
     self.audienceNotes = audienceNotes
+    self.audience = audience
     self.availability = availability
     self.links = links
     self.sections = sections
@@ -6556,6 +7086,21 @@ public struct ProfileUpdateParams: Codable, Hashable, Sendable {
     self.preferredPlatforms = preferredPlatforms
     self.creatorTypes = creatorTypes
     self.listedPublicly = listedPublicly
+  }
+}
+
+public struct ProfileUpdateParamsAudience: Codable, Hashable, Sendable {
+  /// Percent of your audience per country, like {"US": 60, "GB": 20}; five countries at most, 100 in total at
+  /// most
+  public var countries: [String: Int]?
+  /// Your largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
+  public var ageGroup: String?
+  public var femalePercent: Int?
+
+  public init(countries: [String: Int]? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+    self.countries = countries
+    self.ageGroup = ageGroup
+    self.femalePercent = femalePercent
   }
 }
 
@@ -6773,15 +7318,23 @@ public struct CreatorDraftsSubmitParams: Codable, Hashable, Sendable {
   public var hashtags: [String]?
   /// Anything the reviewer should know
   public var note: String?
+  /// Length of the video in seconds; needed when the brief sets minSeconds or maxSeconds
+  public var durationSeconds: Double?
+  /// Frame width in pixels; with height, needed when the brief sets aspectRatio
+  public var width: Int?
+  public var height: Int?
   public var campaignId: String
   /// Where it will be posted One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
   public var platform: String
 
-  public init(url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil, campaignId: String, platform: String) {
+  public init(url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil, durationSeconds: Double? = nil, width: Int? = nil, height: Int? = nil, campaignId: String, platform: String) {
     self.url = url
     self.caption = caption
     self.hashtags = hashtags
     self.note = note
+    self.durationSeconds = durationSeconds
+    self.width = width
+    self.height = height
     self.campaignId = campaignId
     self.platform = platform
   }
@@ -6795,12 +7348,20 @@ public struct CreatorDraftsReviseParams: Codable, Hashable, Sendable {
   public var hashtags: [String]?
   /// Anything the reviewer should know
   public var note: String?
+  /// Length of the video in seconds; needed when the brief sets minSeconds or maxSeconds
+  public var durationSeconds: Double?
+  /// Frame width in pixels; with height, needed when the brief sets aspectRatio
+  public var width: Int?
+  public var height: Int?
 
-  public init(url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil) {
+  public init(url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil, durationSeconds: Double? = nil, width: Int? = nil, height: Int? = nil) {
     self.url = url
     self.caption = caption
     self.hashtags = hashtags
     self.note = note
+    self.durationSeconds = durationSeconds
+    self.width = width
+    self.height = height
   }
 }
 
