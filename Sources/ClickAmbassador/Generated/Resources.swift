@@ -21,6 +21,7 @@ extension ClickAmbassadorClient {
   public var conversions: ConversionsResource { ConversionsResource(client: self) }
   public var earnings: EarningsResource { EarningsResource(client: self) }
   public var payouts: PayoutsResource { PayoutsResource(client: self) }
+  public var invoices: InvoicesResource { InvoicesResource(client: self) }
   public var disputes: DisputesResource { DisputesResource(client: self) }
   public var analytics: AnalyticsResource { AnalyticsResource(client: self) }
   public var creators: CreatorsResource { CreatorsResource(client: self) }
@@ -29,6 +30,7 @@ extension ClickAmbassadorClient {
   public var savedSearches: SavedSearchesResource { SavedSearchesResource(client: self) }
   public var rules: RulesResource { RulesResource(client: self) }
   public var webhooks: WebhooksResource { WebhooksResource(client: self) }
+  public var sandbox: SandboxResource { SandboxResource(client: self) }
   public var assets: AssetsResource { AssetsResource(client: self) }
   public var conversations: ConversationsResource { ConversationsResource(client: self) }
   public var messages: MessagesResource { MessagesResource(client: self) }
@@ -625,9 +627,11 @@ public struct InvitationsResource: Sendable {
 
   /// Invite creators, an email address, or create an open link
   ///
-  /// Invites up to 500 creators by id (each is notified), one email address (an email is sent), or makes an open
-  /// link anyone can accept. Creators already invited or participating are skipped and listed in
-  /// skippedCreatorIds. Free; nothing is owed until an invited creator earns.
+  /// Also in bulk: a list of email addresses, one of the organization's creator lists, or the creators of another
+  /// of its campaigns (`target.kind` emails, list, campaign). With `followUpDays` an unanswered invitation is
+  /// sent again by itself. Invites up to 500 creators by id (each is notified), one email address (an email is
+  /// sent), or makes an open link anyone can accept. Creators already invited or participating are skipped and
+  /// listed in skippedCreatorIds. Free; nothing is owed until an invited creator earns.
   ///
   /// Operation `invitations.create`; audience business; scope `invitations:write`.
   public func create(_ params: InvitationsCreateParams, options: RequestOptions = .init()) async throws -> InvitationsCreateResponse {
@@ -723,6 +727,18 @@ public struct DraftsResource: Sendable {
   public func reject(id: String, _ params: DraftsRejectParams = .init(), options: RequestOptions = .init()) async throws -> ContentDraft {
     return try await client.call("drafts.reject", path: ["id": id], body: params, options: options).data()
   }
+
+  /// Give several drafts the same answer
+  ///
+  /// Approves, sends back or rejects up to 100 pending drafts of the organization in one call, with one note for
+  /// all (required unless approving). Each draft is answered by itself: `results` says which went through and why
+  /// another did not (already answered, the revision limit); an id that is not one of the organization's drafts
+  /// fails the whole call with 404. Approving pays a campaign's sample fee where one is set.
+  ///
+  /// Operation `drafts.bulk_review`; audience business; scope `publications:write`.
+  public func bulkReview(_ params: DraftsBulkReviewParams, options: RequestOptions = .init()) async throws -> DraftsBulkReviewData {
+    return try await client.call("drafts.bulk_review", body: params, options: options).data()
+  }
 }
 
 /// `publications.*`
@@ -731,28 +747,36 @@ public struct PublicationsResource: Sendable {
 
   public var metrics: PublicationsMetricsResource { PublicationsMetricsResource(client: client) }
 
-  /// List the publications submitted to a clipping campaign
+  /// List the clips creators posted: one campaign's, or the organization's whole library
   ///
-  /// Every clip creators submitted to one clipping campaign, with its views, what it has earned and who posted
-  /// it. Filter by status: `submitted` and `pending_verification` are waiting for review. Reads only.
+  /// With `campaignId`: every clip submitted to that clipping campaign, oldest first, with its views, what it has
+  /// earned and who posted it. Without it: the organization's clip library across all campaigns, newest first, or
+  /// most viewed first with `sort=views`. Filter by status (`submitted` and `pending_verification` are waiting
+  /// for review), platform and `minViews`. Reads only.
   ///
   /// Operation `publications.list`; audience business; scope `publications:read`.
-  public func list(campaignId: String, limit: Int? = nil, offset: Int? = nil, status: String? = nil, options: RequestOptions = .init()) async throws -> Page<PublicationWithCreator> {
+  public func list(limit: Int? = nil, offset: Int? = nil, campaignId: String? = nil, status: String? = nil, platform: String? = nil, minViews: Int? = nil, sort: String? = nil, options: RequestOptions = .init()) async throws -> Page<PublicationWithCreator> {
     var query: [String: String] = [:]
     query["limit"] = queryValue(limit)
     query["offset"] = queryValue(offset)
     query["campaignId"] = queryValue(campaignId)
     query["status"] = queryValue(status)
+    query["platform"] = queryValue(platform)
+    query["minViews"] = queryValue(minViews)
+    query["sort"] = queryValue(sort)
     return try await client.call("publications.list", query: query, options: options).decode()
   }
 
   /// Every item of `list`, page after page, starting at the given position.
-  public func listAll(campaignId: String, limit: Int? = nil, offset: Int? = nil, status: String? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<PublicationWithCreator, Error> {
+  public func listAll(limit: Int? = nil, offset: Int? = nil, campaignId: String? = nil, status: String? = nil, platform: String? = nil, minViews: Int? = nil, sort: String? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<PublicationWithCreator, Error> {
     var query: [String: String] = [:]
     query["limit"] = queryValue(limit)
     query["offset"] = queryValue(offset)
     query["campaignId"] = queryValue(campaignId)
     query["status"] = queryValue(status)
+    query["platform"] = queryValue(platform)
+    query["minViews"] = queryValue(minViews)
+    query["sort"] = queryValue(sort)
     return client.paginate("publications.list", query: query, style: .offset, options: options)
   }
 
@@ -807,9 +831,9 @@ public struct ConversionsResource: Sendable {
 
   /// Referral results of an ambassador campaign, per ambassador
   ///
-  /// Clicks, conversions, revenue and commission for one ambassador campaign: campaign totals plus one row per
-  /// ambassador with their referral link and code. A null count means the program's platform does not report it.
-  /// Reads only.
+  /// Clicks, conversions, revenue and commission for one ambassador campaign: campaign totals (with what a
+  /// sign-up and a paying customer cost in commission) plus one row per ambassador with their referral link and
+  /// code. A null count means the program's platform does not report it. Reads only.
   ///
   /// Operation `conversions.list`; audience business; scope `conversions:read`.
   public func list(campaignId: String, limit: Int? = nil, offset: Int? = nil, options: RequestOptions = .init()) async throws -> ConversionsListResponse {
@@ -924,6 +948,24 @@ public struct PayoutsResource: Sendable {
     query["limit"] = queryValue(limit)
     query["offset"] = queryValue(offset)
     return client.paginate("payouts.list", query: query, style: .offset, options: options)
+  }
+}
+
+/// `invoices.*`
+public struct InvoicesResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The organization's invoices and its credit
+  ///
+  /// For campaigns on invoiced funding (`config.funding.mode` postpaid): `credit` is the limit Click Ambassador
+  /// gave the organization, what its invoiced campaigns use of it and what is free for a new budget; `overdue`
+  /// true blocks publishing and budget raises. `invoices` are the monthly bills, newest first, each with its
+  /// spend per campaign (`lines`), due date and, when it can be paid online, `payUrl`. An invoice past its due
+  /// date pauses the running invoiced campaigns. Reads only.
+  ///
+  /// Operation `invoices.list`; audience business; scope `finance:read`.
+  public func list(options: RequestOptions = .init()) async throws -> Invoices {
+    return try await client.call("invoices.list", options: options).data()
   }
 }
 
@@ -1043,7 +1085,7 @@ public struct CreatorsResource: Sendable {
   /// with `page` and `pageSize`. Reads only; use invitations.create to invite the ones found.
   ///
   /// Operation `creators.search`; audience business; scope `creators:read`.
-  public func search(platform: String? = nil, username: String? = nil, category: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedFollowersOnly: Bool? = nil, country: String? = nil, language: String? = nil, verified: Bool? = nil, minVerifiedViews: Int? = nil, minCompletedCampaigns: Int? = nil, page: Int? = nil, pageSize: Int? = nil, options: RequestOptions = .init()) async throws -> Page<CreatorSearchResult> {
+  public func search(platform: String? = nil, username: String? = nil, category: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedFollowersOnly: Bool? = nil, country: String? = nil, audienceCountry: String? = nil, minAudiencePercent: Int? = nil, language: String? = nil, verified: Bool? = nil, minVerifiedViews: Int? = nil, minCompletedCampaigns: Int? = nil, page: Int? = nil, pageSize: Int? = nil, options: RequestOptions = .init()) async throws -> Page<CreatorSearchResult> {
     var query: [String: String] = [:]
     query["platform"] = queryValue(platform)
     query["username"] = queryValue(username)
@@ -1052,6 +1094,8 @@ public struct CreatorsResource: Sendable {
     query["maxFollowers"] = queryValue(maxFollowers)
     query["verifiedFollowersOnly"] = queryValue(verifiedFollowersOnly)
     query["country"] = queryValue(country)
+    query["audienceCountry"] = queryValue(audienceCountry)
+    query["minAudiencePercent"] = queryValue(minAudiencePercent)
     query["language"] = queryValue(language)
     query["verified"] = queryValue(verified)
     query["minVerifiedViews"] = queryValue(minVerifiedViews)
@@ -1062,7 +1106,7 @@ public struct CreatorsResource: Sendable {
   }
 
   /// Every item of `search`, page after page, starting at the given position.
-  public func searchAll(platform: String? = nil, username: String? = nil, category: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedFollowersOnly: Bool? = nil, country: String? = nil, language: String? = nil, verified: Bool? = nil, minVerifiedViews: Int? = nil, minCompletedCampaigns: Int? = nil, page: Int? = nil, pageSize: Int? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<CreatorSearchResult, Error> {
+  public func searchAll(platform: String? = nil, username: String? = nil, category: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedFollowersOnly: Bool? = nil, country: String? = nil, audienceCountry: String? = nil, minAudiencePercent: Int? = nil, language: String? = nil, verified: Bool? = nil, minVerifiedViews: Int? = nil, minCompletedCampaigns: Int? = nil, page: Int? = nil, pageSize: Int? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<CreatorSearchResult, Error> {
     var query: [String: String] = [:]
     query["platform"] = queryValue(platform)
     query["username"] = queryValue(username)
@@ -1071,6 +1115,8 @@ public struct CreatorsResource: Sendable {
     query["maxFollowers"] = queryValue(maxFollowers)
     query["verifiedFollowersOnly"] = queryValue(verifiedFollowersOnly)
     query["country"] = queryValue(country)
+    query["audienceCountry"] = queryValue(audienceCountry)
+    query["minAudiencePercent"] = queryValue(minAudiencePercent)
     query["language"] = queryValue(language)
     query["verified"] = queryValue(verified)
     query["minVerifiedViews"] = queryValue(minVerifiedViews)
@@ -1346,6 +1392,8 @@ public struct RulesResource: Sendable {
 public struct WebhooksResource: Sendable {
   let client: ClickAmbassadorClient
 
+  public var deliveries: WebhooksDeliveriesResource { WebhooksDeliveriesResource(client: client) }
+
   /// The addresses the organization's events are sent to
   ///
   /// Every webhook address with the event types it receives (an empty list means all). The signing secret is
@@ -1370,6 +1418,17 @@ public struct WebhooksResource: Sendable {
     return try await client.call("webhooks.create", body: params, options: options).data()
   }
 
+  /// Change, pause or resume a webhook address
+  ///
+  /// Another https address, other event types (an empty list means all), or `enabled`: false pauses the address,
+  /// true resumes it and starts its failure count again. An address is paused by itself after 25 failed attempts
+  /// in a row (`disabledAt`, `disabledReason`); events that happened while it was paused are not sent later.
+  ///
+  /// Operation `webhooks.update`; audience business; scope `organization:write`.
+  public func update(id: String, _ params: WebhooksUpdateParams = .init(), options: RequestOptions = .init()) async throws -> WebhooksUpdateData {
+    return try await client.call("webhooks.update", path: ["id": id], body: params, options: options).data()
+  }
+
   /// Stop sending events to an address
   ///
   /// Removes the address; events already queued for it are dropped. 404 when it is not the organization's.
@@ -1377,6 +1436,143 @@ public struct WebhooksResource: Sendable {
   /// Operation `webhooks.delete`; audience business; scope `organization:write`; destructive.
   public func delete(id: String, options: RequestOptions = .init()) async throws -> WebhooksDeleteData {
     return try await client.call("webhooks.delete", path: ["id": id], options: options).data()
+  }
+
+  /// Replace a webhook address's signing secret
+  ///
+  /// The answer carries the new secret, once. The old one stops verifying immediately, so update the receiver
+  /// straight away.
+  ///
+  /// Operation `webhooks.rotate_secret`; audience business; scope `organization:write`.
+  public func rotateSecret(id: String, options: RequestOptions = .init()) async throws -> WebhookWithSecret {
+    return try await client.call("webhooks.rotate_secret", path: ["id": id], options: options).data()
+  }
+
+  /// Send a test event to a webhook address
+  ///
+  /// Posts `{id, type: "webhook.test", data}` to the address now, signed like every delivery, and answers with
+  /// what came back: `ok` (a 2xx status), `status`, or `error` when the address did not answer. Works on a paused
+  /// address too; it is not counted as a delivery or a failure.
+  ///
+  /// Operation `webhooks.test`; audience business; scope `organization:write`.
+  public func test(id: String, options: RequestOptions = .init()) async throws -> WebhooksTestData {
+    return try await client.call("webhooks.test", path: ["id": id], options: options).data()
+  }
+}
+
+/// `webhooks.deliveries.*`
+public struct WebhooksDeliveriesResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// What was sent to a webhook address and what came back
+  ///
+  /// The last deliveries to the address, newest first: the event, how many attempts it took, the last HTTP status
+  /// or error, and when it was delivered (null: not yet, it is being retried or was given up). Kept 30 days.
+  /// Reads only.
+  ///
+  /// Operation `webhooks.deliveries.list`; audience business; scope `organization:read`.
+  public func list(id: String, limit: Int? = nil, options: RequestOptions = .init()) async throws -> [WebhookDelivery] {
+    var query: [String: String] = [:]
+    query["limit"] = queryValue(limit)
+    return try await client.call("webhooks.deliveries.list", path: ["id": id], query: query, options: options).data()
+  }
+}
+
+/// `sandbox.*`
+public struct SandboxResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  public var creators: SandboxCreatorsResource { SandboxCreatorsResource(client: client) }
+
+  public var drafts: SandboxDraftsResource { SandboxDraftsResource(client: client) }
+
+  public var publications: SandboxPublicationsResource { SandboxPublicationsResource(client: client) }
+
+  /// A test creator joins a campaign
+  ///
+  /// Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. What
+  /// creator.campaigns.join does for a real creator: joins an open campaign, applies to one that takes
+  /// applications (answer it with participations.approve), or accepts the invitation you sent it
+  /// (invitations.create with its id) on an invite-only one. Eligibility is enforced. In an ambassador campaign
+  /// the participation carries the creator's `referralCode` and `referralUrl`: report customers for it with
+  /// conversions.report.
+  ///
+  /// Operation `sandbox.join`; audience business; scope `campaigns:write`.
+  public func join(_ params: SandboxJoinParams, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("sandbox.join", body: params, options: options).data()
+  }
+}
+
+/// `sandbox.creators.*`
+public struct SandboxCreatorsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The sandbox organization's test creators
+  ///
+  /// Test creators with their account on each platform. Empty outside a sandbox organization. Reads only.
+  ///
+  /// Operation `sandbox.creators.list`; audience business; scope `campaigns:read`.
+  public func list(options: RequestOptions = .init()) async throws -> [TestCreator] {
+    return try await client.call("sandbox.creators.list", options: options).data()
+  }
+
+  /// Make a test creator
+  ///
+  /// Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. A creator that exists
+  /// only in this sandbox: no login, hidden from every directory and search, never paid. It has a verified
+  /// account on each platform asked for (all five when `accounts` is absent), so eligibility rules about
+  /// platforms, followers and country can be tried from both sides. 50 at most.
+  ///
+  /// Operation `sandbox.creators.create`; audience business; scope `campaigns:write`.
+  public func create(_ params: SandboxCreatorsCreateParams = .init(), options: RequestOptions = .init()) async throws -> TestCreator {
+    return try await client.call("sandbox.creators.create", body: params, options: options).data()
+  }
+}
+
+/// `sandbox.drafts.*`
+public struct SandboxDraftsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// A test creator sends a draft for approval
+  ///
+  /// Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. What
+  /// creator.drafts.submit does for a real creator, in a campaign whose `approval.content` is first_post or
+  /// every_post. The draft is checked against the brief and waits in drafts.list for drafts.approve,
+  /// drafts.request_changes or drafts.reject.
+  ///
+  /// Operation `sandbox.drafts.submit`; audience business; scope `campaigns:write`.
+  public func submit(_ params: SandboxDraftsSubmitParams, options: RequestOptions = .init()) async throws -> ContentDraft {
+    return try await client.call("sandbox.drafts.submit", body: params, options: options).data()
+  }
+}
+
+/// `sandbox.publications.*`
+public struct SandboxPublicationsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// A test creator posts a clip with a number of views
+  ///
+  /// Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. What
+  /// creator.publications.submit does for a real creator, with a made-up address on the platform, followed by a
+  /// view count as the platform would report it: the clip is verified and its earnings are computed from the
+  /// campaign's terms (rates, thresholds, caps, limits, budget), in test money. Where the campaign asks for an
+  /// approved draft, pass its `draftId`. Change the views later with sandbox.publications.set_views.
+  ///
+  /// Operation `sandbox.publications.submit`; audience business; scope `campaigns:write`.
+  public func submit(_ params: SandboxPublicationsSubmitParams, options: RequestOptions = .init()) async throws -> Publication {
+    return try await client.call("sandbox.publications.submit", body: params, options: options).data()
+  }
+
+  /// Set what the platform reports for a sandbox clip
+  ///
+  /// Sandbox organizations only (organizations.create with `sandbox: true`); 403 elsewhere. The clip's total
+  /// views as of now, settled as a real metrics sync is: more views earn more, within the campaign's terms.
+  /// `removed: true` takes the post down, which withdraws its earnings when the campaign's `keepUpDays` has not
+  /// passed.
+  ///
+  /// Operation `sandbox.publications.set_views`; audience business; scope `campaigns:write`.
+  public func setViews(id: String, _ params: SandboxPublicationsSetViewsParams, options: RequestOptions = .init()) async throws -> Publication {
+    return try await client.call("sandbox.publications.set_views", path: ["id": id], body: params, options: options).data()
   }
 }
 

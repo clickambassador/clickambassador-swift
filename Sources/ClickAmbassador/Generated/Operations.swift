@@ -4,7 +4,7 @@ extension ClickAmbassadorClient {
   /// Version of the API document this package was generated from.
   public static let apiVersion = "1.0.0"
   /// SHA-256 of that document (openapi/openapi.json in the repository).
-  public static let apiDocumentSHA256 = "5d001713e343a4680f3348394e3b7d2c47d67641a4876098d341bbb10fadaa00"
+  public static let apiDocumentSHA256 = "7dd97ae29ab70c3cfced2f9290c2f6a45853f9d2991b9044bba1bbd5c74d4c6b"
 }
 
 extension OperationInfo {
@@ -190,8 +190,12 @@ extension OperationInfo {
       pathParameters: ["id"], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
       destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
     OperationInfo(
+      id: "drafts.bulk_review", method: "POST", path: "/api/v1/drafts/bulk-review", audience: "business", scopes: ["publications:write"],
+      pathParameters: [], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
       id: "publications.list", method: "GET", path: "/api/v1/publications", audience: "business", scopes: ["publications:read"],
-      pathParameters: [], queryParameters: ["limit", "offset", "campaignId", "status"], hasBody: false, mutates: false, idempotent: true,
+      pathParameters: [], queryParameters: ["limit", "offset", "campaignId", "status", "platform", "minViews", "sort"], hasBody: false, mutates: false, idempotent: true,
       destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
     OperationInfo(
       id: "publications.review", method: "POST", path: "/api/v1/publications/{id}/review", audience: "business", scopes: ["publications:write", "money:write"],
@@ -238,6 +242,10 @@ extension OperationInfo {
       pathParameters: ["id"], queryParameters: [], hasBody: false, mutates: true, idempotent: false,
       destructive: false, movesMoney: true, supportsDryRun: false, isPublic: false),
     OperationInfo(
+      id: "invoices.list", method: "GET", path: "/api/v1/invoices", audience: "business", scopes: ["finance:read"],
+      pathParameters: [], queryParameters: [], hasBody: false, mutates: false, idempotent: true,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
       id: "disputes.list", method: "GET", path: "/api/v1/disputes", audience: "business", scopes: ["finance:read"],
       pathParameters: [], queryParameters: ["limit", "offset", "status"], hasBody: false, mutates: false, idempotent: true,
       destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
@@ -259,7 +267,7 @@ extension OperationInfo {
       destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
     OperationInfo(
       id: "creators.search", method: "GET", path: "/api/v1/creators", audience: "business", scopes: ["creators:read"],
-      pathParameters: [], queryParameters: ["platform", "username", "category", "minFollowers", "maxFollowers", "verifiedFollowersOnly", "country", "language", "verified", "minVerifiedViews", "minCompletedCampaigns", "page", "pageSize"], hasBody: false, mutates: false, idempotent: true,
+      pathParameters: [], queryParameters: ["platform", "username", "category", "minFollowers", "maxFollowers", "verifiedFollowersOnly", "country", "audienceCountry", "minAudiencePercent", "language", "verified", "minVerifiedViews", "minCompletedCampaigns", "page", "pageSize"], hasBody: false, mutates: false, idempotent: true,
       destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
     OperationInfo(
       id: "creators.get", method: "GET", path: "/api/v1/creators/{creatorId}", audience: "business", scopes: ["creators:read"],
@@ -354,9 +362,49 @@ extension OperationInfo {
       pathParameters: [], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
       destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
     OperationInfo(
+      id: "webhooks.update", method: "PATCH", path: "/api/v1/webhooks/{id}", audience: "business", scopes: ["organization:write"],
+      pathParameters: ["id"], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
       id: "webhooks.delete", method: "DELETE", path: "/api/v1/webhooks/{id}", audience: "business", scopes: ["organization:write"],
       pathParameters: ["id"], queryParameters: [], hasBody: false, mutates: true, idempotent: true,
       destructive: true, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "webhooks.rotate_secret", method: "POST", path: "/api/v1/webhooks/{id}/rotate-secret", audience: "business", scopes: ["organization:write"],
+      pathParameters: ["id"], queryParameters: [], hasBody: false, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "webhooks.test", method: "POST", path: "/api/v1/webhooks/{id}/test", audience: "business", scopes: ["organization:write"],
+      pathParameters: ["id"], queryParameters: [], hasBody: false, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "webhooks.deliveries.list", method: "GET", path: "/api/v1/webhooks/{id}/deliveries", audience: "business", scopes: ["organization:read"],
+      pathParameters: ["id"], queryParameters: ["limit"], hasBody: false, mutates: false, idempotent: true,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "sandbox.creators.list", method: "GET", path: "/api/v1/sandbox/creators", audience: "business", scopes: ["campaigns:read"],
+      pathParameters: [], queryParameters: [], hasBody: false, mutates: false, idempotent: true,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "sandbox.creators.create", method: "POST", path: "/api/v1/sandbox/creators", audience: "business", scopes: ["campaigns:write"],
+      pathParameters: [], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "sandbox.join", method: "POST", path: "/api/v1/sandbox/join", audience: "business", scopes: ["campaigns:write"],
+      pathParameters: [], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "sandbox.drafts.submit", method: "POST", path: "/api/v1/sandbox/drafts", audience: "business", scopes: ["campaigns:write"],
+      pathParameters: [], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "sandbox.publications.submit", method: "POST", path: "/api/v1/sandbox/publications", audience: "business", scopes: ["campaigns:write"],
+      pathParameters: [], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
+    OperationInfo(
+      id: "sandbox.publications.set_views", method: "POST", path: "/api/v1/sandbox/publications/{id}/views", audience: "business", scopes: ["campaigns:write"],
+      pathParameters: ["id"], queryParameters: [], hasBody: true, mutates: true, idempotent: false,
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
     OperationInfo(
       id: "assets.list", method: "GET", path: "/api/v1/assets", audience: "business", scopes: ["content:read"],
       pathParameters: [], queryParameters: ["limit", "offset", "campaignId", "library"], hasBody: false, mutates: false, idempotent: true,
