@@ -541,6 +541,18 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_exports_bigquery_set() async throws {
+    let f = try Fixture("exports.bigquery.set")
+    _ = try await f.client.exports.bigquery.set(try f.body())
+    try f.verify()
+  }
+
+  func test_exports_bigquery_remove() async throws {
+    let f = try Fixture("exports.bigquery.remove")
+    _ = try await f.client.exports.bigquery.remove()
+    try f.verify()
+  }
+
   func test_creators_search() async throws {
     let f = try Fixture("creators.search")
     _ = try await f.client.creators.search(platform: "tiktok", username: "text", category: "text", minFollowers: 1, maxFollowers: 1, verifiedFollowersOnly: true, country: "text", audienceCountry: "text", minAudiencePercent: 1, verifiedAudience: true, language: "text", verified: true, minVerifiedViews: 1, minCompletedCampaigns: 1, page: 1, pageSize: 1)
@@ -1156,24 +1168,6 @@ final class GeneratedOperationTests: XCTestCase {
   func test_social_accounts_verification_check() async throws {
     let f = try Fixture("social_accounts.verification.check")
     _ = try await f.client.socialAccounts.verification.check(id: "id-id")
-    try f.verify()
-  }
-
-  func test_social_accounts_message_code_send() async throws {
-    let f = try Fixture("social_accounts.message_code.send")
-    _ = try await f.client.socialAccounts.messageCode.send(id: "id-id")
-    try f.verify()
-  }
-
-  func test_social_accounts_message_code_confirm() async throws {
-    let f = try Fixture("social_accounts.message_code.confirm")
-    _ = try await f.client.socialAccounts.messageCode.confirm(id: "id-id", try f.body())
-    try f.verify()
-  }
-
-  func test_social_accounts_connect_start() async throws {
-    let f = try Fixture("social_accounts.connect.start")
-    _ = try await f.client.socialAccounts.connect.start(try f.body())
     try f.verify()
   }
 
