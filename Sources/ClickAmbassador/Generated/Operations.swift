@@ -4,7 +4,7 @@ extension ClickAmbassadorClient {
   /// Version of the API document this package was generated from.
   public static let apiVersion = "1.0.0"
   /// SHA-256 of that document (openapi/openapi.json in the repository).
-  public static let apiDocumentSHA256 = "158a96d91a61bab93f706dd8401b6fa16fbff70b8170e109cd9fa99b136c31d8"
+  public static let apiDocumentSHA256 = "dc0e758d1dfcb82f438031c7c8a5c777f42b3d020e66d5e24da0de8e62e86f68"
 }
 
 extension OperationInfo {
@@ -370,6 +370,14 @@ extension OperationInfo {
       pathParameters: [], queryParameters: [], hasBody: false, mutates: true, idempotent: true,
       destructive: true, movesMoney: false, supportsDryRun: true, isPublic: false),
     OperationInfo(
+      id: "exports.bigquery.set", method: "PUT", path: "/api/v1/exports/bigquery", audience: "business", scopes: ["organization:write"],
+      pathParameters: [], queryParameters: [], hasBody: true, mutates: true, idempotent: true,
+      destructive: false, movesMoney: false, supportsDryRun: true, isPublic: false),
+    OperationInfo(
+      id: "exports.bigquery.remove", method: "DELETE", path: "/api/v1/exports/bigquery", audience: "business", scopes: ["organization:write"],
+      pathParameters: [], queryParameters: [], hasBody: false, mutates: true, idempotent: true,
+      destructive: true, movesMoney: false, supportsDryRun: true, isPublic: false),
+    OperationInfo(
       id: "creators.search", method: "GET", path: "/api/v1/creators", audience: "business", scopes: ["creators:read"],
       pathParameters: [], queryParameters: ["platform", "username", "category", "minFollowers", "maxFollowers", "verifiedFollowersOnly", "country", "audienceCountry", "minAudiencePercent", "verifiedAudience", "language", "verified", "minVerifiedViews", "minCompletedCampaigns", "page", "pageSize"], hasBody: false, mutates: false, idempotent: true,
       destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
@@ -684,7 +692,7 @@ extension OperationInfo {
     OperationInfo(
       id: "organization.verification.start", method: "POST", path: "/api/v1/organization/verification", audience: "business", scopes: ["organization:write"],
       pathParameters: [], queryParameters: [], hasBody: false, mutates: true, idempotent: true,
-      destructive: false, movesMoney: false, supportsDryRun: true, isPublic: false),
+      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
     OperationInfo(
       id: "organization.verification.check", method: "POST", path: "/api/v1/organization/verification/check", audience: "business", scopes: ["organization:write"],
       pathParameters: [], queryParameters: [], hasBody: false, mutates: true, idempotent: true,
@@ -780,18 +788,6 @@ extension OperationInfo {
     OperationInfo(
       id: "social_accounts.verification.check", method: "POST", path: "/api/v1/creator/social-accounts/{id}/verification/check", audience: "creator", scopes: ["profile:write"],
       pathParameters: ["id"], queryParameters: [], hasBody: false, mutates: true, idempotent: true,
-      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
-    OperationInfo(
-      id: "social_accounts.message_code.send", method: "POST", path: "/api/v1/creator/social-accounts/{id}/message-code", audience: "creator", scopes: ["profile:write"],
-      pathParameters: ["id"], queryParameters: [], hasBody: false, mutates: true, idempotent: false,
-      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
-    OperationInfo(
-      id: "social_accounts.message_code.confirm", method: "POST", path: "/api/v1/creator/social-accounts/{id}/message-code/confirm", audience: "creator", scopes: ["profile:write"],
-      pathParameters: ["id"], queryParameters: [], hasBody: true, mutates: true, idempotent: true,
-      destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
-    OperationInfo(
-      id: "social_accounts.connect.start", method: "POST", path: "/api/v1/creator/social-accounts/connect", audience: "creator", scopes: ["profile:write"],
-      pathParameters: [], queryParameters: [], hasBody: true, mutates: true, idempotent: true,
       destructive: false, movesMoney: false, supportsDryRun: false, isPublic: false),
     OperationInfo(
       id: "saved_answers.list", method: "GET", path: "/api/v1/creator/saved-answers", audience: "creator", scopes: ["profile:read"],

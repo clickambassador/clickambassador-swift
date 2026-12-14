@@ -17,7 +17,7 @@ Swift Package Manager resolves the package straight from this repository; a tag 
 ```swift
 // Package.swift
 dependencies: [
-  .package(url: "https://github.com/clickambassador/clickambassador-swift.git", from: "0.1.1")
+  .package(url: "https://github.com/clickambassador/clickambassador-swift.git", from: "0.1.2")
 ],
 targets: [
   .target(name: "MyApp", dependencies: [.product(name: "ClickAmbassador", package: "clickambassador-swift")])
@@ -210,7 +210,7 @@ is no registry to publish to and no secret to add: Swift Package Manager (and th
 reads the tag. Verify a downloaded archive with:
 
 ```sh
-gh attestation verify clickambassador-swift-0.1.1.tar.gz --repo clickambassador/clickambassador-swift
+gh attestation verify clickambassador-swift-0.1.2.tar.gz --repo clickambassador/clickambassador-swift
 ```
 
 ## Links
