@@ -119,6 +119,7 @@ public struct AccountOrganization: Codable, Hashable, Sendable {
   public var kind: String
   public var name: String
   public var slug: String
+  public var previousSlugs: [String]
   public var website: String?
   public var industry: String?
   public var description: String?
@@ -127,6 +128,8 @@ public struct AccountOrganization: Codable, Hashable, Sendable {
   public var tagline: String?
   public var accentColor: String?
   public var featuredCampaignId: String?
+  public var page: JSONValue
+  public var verification: JSONValue
   public var country: String?
   public var contactEmail: String?
   public var platformFeeBps: Int?
@@ -138,11 +141,12 @@ public struct AccountOrganization: Codable, Hashable, Sendable {
   /// One of: `owner`, `admin`, `campaign_manager`, `recruiter`, `analyst`, `finance`, `viewer`.
   public var role: String
 
-  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, creditLimitCents: Int, sandbox: Bool, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, role: String) {
+  public init(id: String, kind: String, name: String, slug: String, previousSlugs: [String], website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, featuredCampaignId: String? = nil, page: JSONValue, verification: JSONValue, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, creditLimitCents: Int, sandbox: Bool, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, role: String) {
     self.id = id
     self.kind = kind
     self.name = name
     self.slug = slug
+    self.previousSlugs = previousSlugs
     self.website = website
     self.industry = industry
     self.description = description
@@ -151,6 +155,8 @@ public struct AccountOrganization: Codable, Hashable, Sendable {
     self.tagline = tagline
     self.accentColor = accentColor
     self.featuredCampaignId = featuredCampaignId
+    self.page = page
+    self.verification = verification
     self.country = country
     self.contactEmail = contactEmail
     self.platformFeeBps = platformFeeBps
@@ -290,11 +296,19 @@ public struct Campaign: Codable, Hashable, Sendable {
   public var earnedCents: Int
   public var paidCents: Int
   public var moderationNote: String?
+  /// Why a `paused` campaign is paused: `manual` (a member paused it), `moderation` (Click Ambassador did;
+  /// `moderationNote` says why), `payment_failed` (an invoice of the organization is overdue). Null in every
+  /// other status; a campaign out of money is `budget_exhausted`, not paused One of: `manual`, `moderation`,
+  /// `payment_failed`.
+  public var pausedReason: String?
+  /// The user who paused it; null when it was paused automatically
+  public var pausedBy: String?
   public var createdBy: String?
   public var publishedAt: Date?
+  public var termsVersion: Int
   public var createdAt: Date
 
-  public init(id: String, orgId: String, brandId: String? = nil, type: String, name: String, description: String? = nil, status: String, sandbox: Bool, accessMode: String, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String], industry: String? = nil, eligibility: [String: JSONValue], config: [String: JSONValue], brief: [String: JSONValue], presentation: [String: JSONValue], currency: String, budgetCents: Int, earnedCents: Int, paidCents: Int, moderationNote: String? = nil, createdBy: String? = nil, publishedAt: Date? = nil, createdAt: Date) {
+  public init(id: String, orgId: String, brandId: String? = nil, type: String, name: String, description: String? = nil, status: String, sandbox: Bool, accessMode: String, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String], industry: String? = nil, eligibility: [String: JSONValue], config: [String: JSONValue], brief: [String: JSONValue], presentation: [String: JSONValue], currency: String, budgetCents: Int, earnedCents: Int, paidCents: Int, moderationNote: String? = nil, pausedReason: String? = nil, pausedBy: String? = nil, createdBy: String? = nil, publishedAt: Date? = nil, termsVersion: Int, createdAt: Date) {
     self.id = id
     self.orgId = orgId
     self.brandId = brandId
@@ -317,8 +331,11 @@ public struct Campaign: Codable, Hashable, Sendable {
     self.earnedCents = earnedCents
     self.paidCents = paidCents
     self.moderationNote = moderationNote
+    self.pausedReason = pausedReason
+    self.pausedBy = pausedBy
     self.createdBy = createdBy
     self.publishedAt = publishedAt
+    self.termsVersion = termsVersion
     self.createdAt = createdAt
   }
 }
@@ -340,6 +357,42 @@ public struct Brand: Codable, Hashable, Sendable {
     self.description = description
     self.logoUrl = logoUrl
     self.createdAt = createdAt
+  }
+}
+
+public struct CampaignDiff: Codable, Hashable, Sendable {
+  public var campaignId: String
+  /// One of: `draft`, `pending_review`, `scheduled`, `active`, `paused`, `budget_exhausted`, `completed`,
+  /// `cancelled`, `archived`.
+  public var status: String
+  /// True when the document changes nothing
+  public var same: Bool
+  public var changes: [CampaignDiffChangesItem]
+
+  public init(campaignId: String, status: String, same: Bool, changes: [CampaignDiffChangesItem]) {
+    self.campaignId = campaignId
+    self.status = status
+    self.same = same
+    self.changes = changes
+  }
+}
+
+public struct CampaignDiffChangesItem: Codable, Hashable, Sendable {
+  /// `name`, or `config.cpmCents` for a field of an object
+  public var path: String
+  /// On the campaign now; null when absent
+  public var from: JSONValue
+  /// In the document; null when absent
+  public var to: JSONValue
+  /// One of: `campaigns.update`, `campaigns.terms.update`, `campaigns.listing.update`, `campaigns.fund`,
+  /// `campaigns.budget.lower`.
+  public var via: String
+
+  public init(path: String, from: JSONValue, to: JSONValue, via: String) {
+    self.path = path
+    self.from = from
+    self.to = to
+    self.via = via
   }
 }
 
@@ -400,23 +453,119 @@ public struct ProgramCheck: Codable, Hashable, Sendable {
   }
 }
 
+public struct CampaignTermsVersion: Codable, Hashable, Sendable {
+  public var id: String
+  public var campaignId: String
+  public var version: Int
+  /// The whole campaign config as of this version
+  public var config: [String: JSONValue]
+  /// `initial`: the terms the campaign was published with. `edit`: changed while nobody had joined. `raise`:
+  /// better for creators, in force at once. `cut`: in force after its notice period One of: `initial`, `edit`,
+  /// `raise`, `cut`.
+  public var kind: String
+  /// Each changed field, before and after
+  public var changes: [String: CampaignTermsVersionChangesValue]
+  public var effectiveAt: Date
+  public var appliedAt: Date?
+  public var createdBy: String?
+  public var createdAt: Date
+
+  public init(id: String, campaignId: String, version: Int, config: [String: JSONValue], kind: String, changes: [String: CampaignTermsVersionChangesValue], effectiveAt: Date, appliedAt: Date? = nil, createdBy: String? = nil, createdAt: Date) {
+    self.id = id
+    self.campaignId = campaignId
+    self.version = version
+    self.config = config
+    self.kind = kind
+    self.changes = changes
+    self.effectiveAt = effectiveAt
+    self.appliedAt = appliedAt
+    self.createdBy = createdBy
+    self.createdAt = createdAt
+  }
+}
+
+public struct CampaignTermsVersionChangesValue: Codable, Hashable, Sendable {
+  public var from: JSONValue
+  public var to: JSONValue
+
+  public init(from: JSONValue, to: JSONValue) {
+    self.from = from
+    self.to = to
+  }
+}
+
 public struct CampaignListing: Codable, Hashable, Sendable {
+  public var sections: CampaignListingSections
+  /// The language the listing's own text is written in
+  public var language: String
+  /// The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`,
+  /// `faq`, written by the business. The public listing picks one from the visitor's browser languages, the
+  /// creator workspace from the creator's languages; nothing is translated by machine
+  public var translations: [String: CampaignListingTranslationsValue]
   public var coverUrl: String?
-  public var gallery: [String]
+  /// Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host
+  /// or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+  public var gallery: [JSONValue]
+  /// Counts the listing shows, computed from records: creators (accepted creators), clips (verified
+  /// publications), paid (paid out to creators). Each appears once it is above zero
+  public var liveStats: [String]
   public var highlights: [String]
   public var faq: [CampaignListingFaqItem]
   public var questions: [CampaignListingQuestionsItem]
   public var welcomeMessage: String?
   public var perks: [String]
 
-  public init(coverUrl: String? = nil, gallery: [String], highlights: [String], faq: [CampaignListingFaqItem], questions: [CampaignListingQuestionsItem], welcomeMessage: String? = nil, perks: [String]) {
+  public init(sections: CampaignListingSections, language: String, translations: [String: CampaignListingTranslationsValue], coverUrl: String? = nil, gallery: [JSONValue], liveStats: [String], highlights: [String], faq: [CampaignListingFaqItem], questions: [CampaignListingQuestionsItem], welcomeMessage: String? = nil, perks: [String]) {
+    self.sections = sections
+    self.language = language
+    self.translations = translations
     self.coverUrl = coverUrl
     self.gallery = gallery
+    self.liveStats = liveStats
     self.highlights = highlights
     self.faq = faq
     self.questions = questions
     self.welcomeMessage = welcomeMessage
     self.perks = perks
+  }
+}
+
+public struct CampaignListingSections: Codable, Hashable, Sendable {
+  /// Sections in the order the listing shows them; ones left out follow in the usual order
+  public var order: [String]
+  /// Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips,
+  /// the campaign's most viewed verified clips of creators who agreed to be shown
+  public var hidden: [String]
+
+  public init(order: [String], hidden: [String]) {
+    self.order = order
+    self.hidden = hidden
+  }
+}
+
+public struct CampaignListingTranslationsValue: Codable, Hashable, Sendable {
+  /// The listing's title, in place of the campaign name
+  public var headline: String?
+  /// In place of the campaign description
+  public var summary: String?
+  public var highlights: [String]?
+  public var faq: [CampaignListingTranslationsValueFaqItem]?
+
+  public init(headline: String? = nil, summary: String? = nil, highlights: [String]? = nil, faq: [CampaignListingTranslationsValueFaqItem]? = nil) {
+    self.headline = headline
+    self.summary = summary
+    self.highlights = highlights
+    self.faq = faq
+  }
+}
+
+public struct CampaignListingTranslationsValueFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
   }
 }
 
@@ -469,23 +618,26 @@ public struct Participation: Codable, Hashable, Sendable {
   public var id: String
   public var campaignId: String
   public var creatorId: String
-  /// One of: `invited`, `applied`, `pending_approval`, `approved`, `active`, `suspended`, `rejected`,
-  /// `completed`, `withdrawn`.
+  /// One of: `invited`, `applied`, `pending_approval`, `waitlisted`, `approved`, `active`, `suspended`,
+  /// `rejected`, `completed`, `withdrawn`.
   public var status: String
   public var applicationNote: String?
   public var applicationAnswers: [ParticipationApplicationAnswersItem]
   public var tags: [String]
+  public var shortlisted: Bool
   public var invitationId: String?
   public var socialAccountIds: [String]
+  public var source: String?
   /// Per-creator compensation terms that replace the campaign's, or null
   public var compensationOverride: [String: JSONValue]?
   public var referralParticipantId: String?
   public var referralCode: String?
   public var referralUrl: String?
   public var acceptedAt: Date?
+  public var waitlistedAt: Date?
   public var createdAt: Date
 
-  public init(id: String, campaignId: String, creatorId: String, status: String, applicationNote: String? = nil, applicationAnswers: [ParticipationApplicationAnswersItem], tags: [String], invitationId: String? = nil, socialAccountIds: [String], compensationOverride: [String: JSONValue]? = nil, referralParticipantId: String? = nil, referralCode: String? = nil, referralUrl: String? = nil, acceptedAt: Date? = nil, createdAt: Date) {
+  public init(id: String, campaignId: String, creatorId: String, status: String, applicationNote: String? = nil, applicationAnswers: [ParticipationApplicationAnswersItem], tags: [String], shortlisted: Bool, invitationId: String? = nil, socialAccountIds: [String], source: String? = nil, compensationOverride: [String: JSONValue]? = nil, referralParticipantId: String? = nil, referralCode: String? = nil, referralUrl: String? = nil, acceptedAt: Date? = nil, waitlistedAt: Date? = nil, createdAt: Date) {
     self.id = id
     self.campaignId = campaignId
     self.creatorId = creatorId
@@ -493,13 +645,16 @@ public struct Participation: Codable, Hashable, Sendable {
     self.applicationNote = applicationNote
     self.applicationAnswers = applicationAnswers
     self.tags = tags
+    self.shortlisted = shortlisted
     self.invitationId = invitationId
     self.socialAccountIds = socialAccountIds
+    self.source = source
     self.compensationOverride = compensationOverride
     self.referralParticipantId = referralParticipantId
     self.referralCode = referralCode
     self.referralUrl = referralUrl
     self.acceptedAt = acceptedAt
+    self.waitlistedAt = waitlistedAt
     self.createdAt = createdAt
   }
 }
@@ -516,6 +671,22 @@ public struct ParticipationApplicationAnswersItem: Codable, Hashable, Sendable {
   }
 }
 
+public struct RateCard: Codable, Hashable, Sendable {
+  public var id: String
+  public var title: String
+  /// One of: `clipping`, `ambassador`.
+  public var campaignType: String
+  /// A creator's own pay, the shape participations.terms.set takes for that campaign type
+  public var terms: [String: JSONValue]
+
+  public init(id: String, title: String, campaignType: String, terms: [String: JSONValue]) {
+    self.id = id
+    self.title = title
+    self.campaignType = campaignType
+    self.terms = terms
+  }
+}
+
 public struct Invitation: Codable, Hashable, Sendable {
   public var id: String
   public var campaignId: String
@@ -528,13 +699,20 @@ public struct Invitation: Codable, Hashable, Sendable {
   public var message: String?
   public var followUpDays: [Int]
   public var followUpsSent: Int
+  public var followUpMessages: [String]
+  public var subject: String?
+  /// One of: `a`, `b`.
+  public var variant: String?
+  public var batchId: String?
+  public var openedAt: Date?
+  public var openedStep: Int?
   /// One of: `pending`, `accepted`, `revoked`, `expired`.
   public var status: String
   public var expiresAt: Date?
   public var createdBy: String?
   public var createdAt: Date
 
-  public init(id: String, campaignId: String, token: String, creatorId: String? = nil, email: String? = nil, platform: String? = nil, handle: String? = nil, message: String? = nil, followUpDays: [Int], followUpsSent: Int, status: String, expiresAt: Date? = nil, createdBy: String? = nil, createdAt: Date) {
+  public init(id: String, campaignId: String, token: String, creatorId: String? = nil, email: String? = nil, platform: String? = nil, handle: String? = nil, message: String? = nil, followUpDays: [Int], followUpsSent: Int, followUpMessages: [String], subject: String? = nil, variant: String? = nil, batchId: String? = nil, openedAt: Date? = nil, openedStep: Int? = nil, status: String, expiresAt: Date? = nil, createdBy: String? = nil, createdAt: Date) {
     self.id = id
     self.campaignId = campaignId
     self.token = token
@@ -545,10 +723,59 @@ public struct Invitation: Codable, Hashable, Sendable {
     self.message = message
     self.followUpDays = followUpDays
     self.followUpsSent = followUpsSent
+    self.followUpMessages = followUpMessages
+    self.subject = subject
+    self.variant = variant
+    self.batchId = batchId
+    self.openedAt = openedAt
+    self.openedStep = openedStep
     self.status = status
     self.expiresAt = expiresAt
     self.createdBy = createdBy
     self.createdAt = createdAt
+  }
+}
+
+public struct InvitationSendStats: Codable, Hashable, Sendable {
+  public var batchId: String
+  public var createdAt: Date
+  public var invitations: Int
+  public var variants: [InvitationSendStatsVariantsItem]
+
+  public init(batchId: String, createdAt: Date, invitations: Int, variants: [InvitationSendStatsVariantsItem]) {
+    self.batchId = batchId
+    self.createdAt = createdAt
+    self.invitations = invitations
+    self.variants = variants
+  }
+}
+
+public struct InvitationSendStatsVariantsItem: Codable, Hashable, Sendable {
+  /// null: the send was not split One of: `a`, `b`.
+  public var variant: String?
+  public var subject: String?
+  public var steps: [InvitationSendStatsVariantsItemStepsItem]
+
+  public init(variant: String? = nil, subject: String? = nil, steps: [InvitationSendStatsVariantsItemStepsItem]) {
+    self.variant = variant
+    self.subject = subject
+    self.steps = steps
+  }
+}
+
+public struct InvitationSendStatsVariantsItemStepsItem: Codable, Hashable, Sendable {
+  public var step: Int
+  public var afterDays: Int
+  public var sent: Int
+  public var opened: Int
+  public var accepted: Int
+
+  public init(step: Int, afterDays: Int, sent: Int, opened: Int, accepted: Int) {
+    self.step = step
+    self.afterDays = afterDays
+    self.sent = sent
+    self.opened = opened
+    self.accepted = accepted
   }
 }
 
@@ -559,36 +786,48 @@ public struct ContentDraft: Codable, Hashable, Sendable {
   public var creatorId: String
   /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
   public var platform: String
+  public var angle: String?
+  public var hook: String?
   /// One of: `pending`, `changes_requested`, `approved`, `rejected`.
   public var status: String
   /// Every version the creator sent with the answer it got, oldest first; the last is the current one
   public var rounds: [ContentDraftRoundsItem]
-  /// The current version against the brief: mentions, hashtags, disclosure, prohibited claims (word for word, and
-  /// by meaning where a reader is configured), length and frame
+  /// The current version against the brief: mentions (written or said), `spokenMentions` (must be said),
+  /// hashtags, disclosure, prohibited claims (in the caption and in what is said, word for word, and by meaning
+  /// where the organization saved an AI key), length and frame
   public var checks: [ContentDraftChecksItem]
+  /// What is said in the current version's video, heard by our own speech-to-text; `text` is empty when nobody
+  /// speaks. Null when the draft is not a video file at a public https address (a page that plays it cannot be
+  /// heard)
+  public var transcript: ContentDraftTranscript?
   public var publicationId: String?
-  /// The published post compared with this draft (hashtags, length), where the platform lets the post be read;
-  /// null until then. Not ok: the publication waits for a reviewer and earns nothing meanwhile
+  /// The published post compared with this draft, once; null until then. `ok: false`: the publication waits for a
+  /// reviewer and earns nothing meanwhile (fraud alert `draft_mismatch`)
   public var postMatch: ContentDraftPostMatch?
   public var submittedAt: Date
+  public var slaWarnedAt: Date?
   public var decidedAt: Date?
   public var createdAt: Date
   public var creatorName: String
   public var creatorUsername: String
   public var campaignName: String
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, status: String, rounds: [ContentDraftRoundsItem], checks: [ContentDraftChecksItem], publicationId: String? = nil, postMatch: ContentDraftPostMatch? = nil, submittedAt: Date, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, angle: String? = nil, hook: String? = nil, status: String, rounds: [ContentDraftRoundsItem], checks: [ContentDraftChecksItem], transcript: ContentDraftTranscript? = nil, publicationId: String? = nil, postMatch: ContentDraftPostMatch? = nil, submittedAt: Date, slaWarnedAt: Date? = nil, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
     self.creatorId = creatorId
     self.platform = platform
+    self.angle = angle
+    self.hook = hook
     self.status = status
     self.rounds = rounds
     self.checks = checks
+    self.transcript = transcript
     self.publicationId = publicationId
     self.postMatch = postMatch
     self.submittedAt = submittedAt
+    self.slaWarnedAt = slaWarnedAt
     self.decidedAt = decidedAt
     self.createdAt = createdAt
     self.creatorName = creatorName
@@ -648,28 +887,175 @@ public struct ContentDraftRoundsItemCommentsItem: Codable, Hashable, Sendable {
 public struct ContentDraftChecksItem: Codable, Hashable, Sendable {
   public var rule: String
   public var ok: Bool
+  /// One of: `mention`, `spoken`, `hashtag`, `disclosure`, `claim`, `length`, `frame`.
+  public var kind: String?
+  /// The mention, hashtag, disclosure or claim the rule is about
+  public var value: String?
+  /// Whether it is written in the caption or hashtags
+  public var caption: Bool?
+  /// Whether it is said in the video; null when the video could not be heard (the draft is not a video file, or
+  /// it has no sound)
+  public var transcript: Bool?
+  /// Where in the video it is said
+  public var atSeconds: Double?
 
-  public init(rule: String, ok: Bool) {
+  public init(rule: String, ok: Bool, kind: String? = nil, value: String? = nil, caption: Bool? = nil, transcript: Bool? = nil, atSeconds: Double? = nil) {
     self.rule = rule
     self.ok = ok
+    self.kind = kind
+    self.value = value
+    self.caption = caption
+    self.transcript = transcript
+    self.atSeconds = atSeconds
+  }
+}
+
+public struct ContentDraftTranscript: Codable, Hashable, Sendable {
+  public var language: String
+  public var text: String
+  public var segments: [ContentDraftTranscriptSegmentsItem]
+
+  public init(language: String, text: String, segments: [ContentDraftTranscriptSegmentsItem]) {
+    self.language = language
+    self.text = text
+    self.segments = segments
+  }
+}
+
+public struct ContentDraftTranscriptSegmentsItem: Codable, Hashable, Sendable {
+  public var start: Double
+  public var end: Double
+  public var text: String
+
+  public init(start: Double, end: Double, text: String) {
+    self.start = start
+    self.end = end
+    self.text = text
   }
 }
 
 public struct ContentDraftPostMatch: Codable, Hashable, Sendable {
   public var checkedAt: Date
-  public var ok: Bool
+  /// False when a check failed, true when every check that ran passed, null when none could run
+  public var ok: Bool?
   public var problems: [String]
-  /// The video itself, where the platform publishes pictures of it (YouTube): `match` when those pictures are
-  /// moments of the approved draft, `differ` when they are not (a problem), `unread` when the draft is a link to
-  /// a page and not a video file; absent where the platform gives no pictures One of: `match`, `differ`,
-  /// `unread`.
+  /// The `video` check in one word; `unread`: the draft is a link to a page and not a video file One of: `match`,
+  /// `differ`, `unread`.
   public var frames: String?
+  /// Each comparison. `ok: null` with a `reason` means it could not run (`platform_does_not_expose_text`,
+  /// `platform_does_not_expose_length`, `platform_does_not_expose_media`, `draft_is_not_a_video_file`,
+  /// `draft_does_not_state_its_length`, `could_not_be_heard`, `no_speech`): never a pass. `video`: `stills_phash`
+  /// compares the pictures a platform publishes of the video (YouTube) with the draft's frames, `frame_phash` the
+  /// posted file itself (sandbox `videoUrl`). `audio`: `transcript` compares what is said, where the posted file
+  /// can be heard
+  public var checks: ContentDraftPostMatchChecks?
 
-  public init(checkedAt: Date, ok: Bool, problems: [String], frames: String? = nil) {
+  public init(checkedAt: Date, ok: Bool? = nil, problems: [String], frames: String? = nil, checks: ContentDraftPostMatchChecks? = nil) {
     self.checkedAt = checkedAt
     self.ok = ok
     self.problems = problems
     self.frames = frames
+    self.checks = checks
+  }
+}
+
+/// Each comparison. `ok: null` with a `reason` means it could not run (`platform_does_not_expose_text`,
+/// `platform_does_not_expose_length`, `platform_does_not_expose_media`, `draft_is_not_a_video_file`,
+/// `draft_does_not_state_its_length`, `could_not_be_heard`, `no_speech`): never a pass. `video`: `stills_phash`
+/// compares the pictures a platform publishes of the video (YouTube) with the draft's frames, `frame_phash` the
+/// posted file itself (sandbox `videoUrl`). `audio`: `transcript` compares what is said, where the posted file
+/// can be heard
+public struct ContentDraftPostMatchChecks: Codable, Hashable, Sendable {
+  public var hashtags: ContentDraftPostMatchChecksHashtags
+  public var length: ContentDraftPostMatchChecksLength
+  public var video: ContentDraftPostMatchChecksVideo
+  public var audio: ContentDraftPostMatchChecksAudio
+
+  public init(hashtags: ContentDraftPostMatchChecksHashtags, length: ContentDraftPostMatchChecksLength, video: ContentDraftPostMatchChecksVideo, audio: ContentDraftPostMatchChecksAudio) {
+    self.hashtags = hashtags
+    self.length = length
+    self.video = video
+    self.audio = audio
+  }
+}
+
+public struct ContentDraftPostMatchChecksHashtags: Codable, Hashable, Sendable {
+  public var ok: Bool?
+  public var reason: String?
+  public var similarity: Double?
+  public var method: String?
+  public var threshold: Double?
+  public var draftSeconds: Double?
+  public var postSeconds: Double?
+
+  public init(ok: Bool? = nil, reason: String? = nil, similarity: Double? = nil, method: String? = nil, threshold: Double? = nil, draftSeconds: Double? = nil, postSeconds: Double? = nil) {
+    self.ok = ok
+    self.reason = reason
+    self.similarity = similarity
+    self.method = method
+    self.threshold = threshold
+    self.draftSeconds = draftSeconds
+    self.postSeconds = postSeconds
+  }
+}
+
+public struct ContentDraftPostMatchChecksLength: Codable, Hashable, Sendable {
+  public var ok: Bool?
+  public var reason: String?
+  public var similarity: Double?
+  public var method: String?
+  public var threshold: Double?
+  public var draftSeconds: Double?
+  public var postSeconds: Double?
+
+  public init(ok: Bool? = nil, reason: String? = nil, similarity: Double? = nil, method: String? = nil, threshold: Double? = nil, draftSeconds: Double? = nil, postSeconds: Double? = nil) {
+    self.ok = ok
+    self.reason = reason
+    self.similarity = similarity
+    self.method = method
+    self.threshold = threshold
+    self.draftSeconds = draftSeconds
+    self.postSeconds = postSeconds
+  }
+}
+
+public struct ContentDraftPostMatchChecksVideo: Codable, Hashable, Sendable {
+  public var ok: Bool?
+  public var reason: String?
+  public var similarity: Double?
+  public var method: String?
+  public var threshold: Double?
+  public var draftSeconds: Double?
+  public var postSeconds: Double?
+
+  public init(ok: Bool? = nil, reason: String? = nil, similarity: Double? = nil, method: String? = nil, threshold: Double? = nil, draftSeconds: Double? = nil, postSeconds: Double? = nil) {
+    self.ok = ok
+    self.reason = reason
+    self.similarity = similarity
+    self.method = method
+    self.threshold = threshold
+    self.draftSeconds = draftSeconds
+    self.postSeconds = postSeconds
+  }
+}
+
+public struct ContentDraftPostMatchChecksAudio: Codable, Hashable, Sendable {
+  public var ok: Bool?
+  public var reason: String?
+  public var similarity: Double?
+  public var method: String?
+  public var threshold: Double?
+  public var draftSeconds: Double?
+  public var postSeconds: Double?
+
+  public init(ok: Bool? = nil, reason: String? = nil, similarity: Double? = nil, method: String? = nil, threshold: Double? = nil, draftSeconds: Double? = nil, postSeconds: Double? = nil) {
+    self.ok = ok
+    self.reason = reason
+    self.similarity = similarity
+    self.method = method
+    self.threshold = threshold
+    self.draftSeconds = draftSeconds
+    self.postSeconds = postSeconds
   }
 }
 
@@ -694,17 +1080,29 @@ public struct PublicationWithCreator: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var lastSyncedAt: Date?
   public var syncError: String?
-  /// Which of the brief's angles the clip takes, when the creator said
+  /// The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on
+  /// the draft it was made from
   public var angle: String?
   /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
   /// code), in a campaign whose `config.rights.paidAds` is on
   public var adCode: String?
   public var adCodeAt: Date?
+  /// When the platform stops honouring the ad code, where the creator said
+  public var adCodeExpiresAt: Date?
+  /// When a member marked the ad code as put into an ad (publications.ad_code.mark_used)
+  public var adCodeUsedAt: Date?
+  /// When the creator was reminded that the clip has no ad code yet; sent once
+  public var adCodeRemindedAt: Date?
+  /// The hook of that angle's library the clip opens with, when the creator said
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// The earlier publication this is the same video as (by the same creator on another account, or by another
   /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
   /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
   /// the video (YouTube)
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
   public var creatorName: String
   public var creatorUsername: String
   public var accountHandle: String?
@@ -719,7 +1117,7 @@ public struct PublicationWithCreator: Codable, Hashable, Sendable {
   /// null when the campaign asks for nothing
   public var rights: PublicationWithCreatorRights?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil, creatorName: String, creatorUsername: String, accountHandle: String? = nil, campaignName: String? = nil, currency: String? = nil, downloadUrl: String? = nil, rights: PublicationWithCreatorRights? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil, creatorName: String, creatorUsername: String, accountHandle: String? = nil, campaignName: String? = nil, currency: String? = nil, downloadUrl: String? = nil, rights: PublicationWithCreatorRights? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -741,7 +1139,14 @@ public struct PublicationWithCreator: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
     self.creatorName = creatorName
     self.creatorUsername = creatorUsername
     self.accountHandle = accountHandle
@@ -770,6 +1175,113 @@ public struct PublicationWithCreatorRights: Codable, Hashable, Sendable {
   }
 }
 
+public struct AngleTotals: Codable, Hashable, Sendable {
+  /// The angle's id; null: clips that named none
+  public var angle: String?
+  public var name: String?
+  /// The angle's own rate, when it has one
+  public var cpmPercent: Int?
+  public var publications: Int
+  public var views: Int
+  /// The sum of these clips' `settledCents`
+  public var settledCents: Int
+  /// The angle's clips that named the hook they open with, per hook, most viewed first
+  public var hooks: [AngleTotalsHooksItem]
+
+  public init(angle: String? = nil, name: String? = nil, cpmPercent: Int? = nil, publications: Int, views: Int, settledCents: Int, hooks: [AngleTotalsHooksItem]) {
+    self.angle = angle
+    self.name = name
+    self.cpmPercent = cpmPercent
+    self.publications = publications
+    self.views = views
+    self.settledCents = settledCents
+    self.hooks = hooks
+  }
+}
+
+public struct AngleTotalsHooksItem: Codable, Hashable, Sendable {
+  public var hook: String
+  public var publications: Int
+  public var views: Int
+  /// Integer cents
+  public var settledCents: Int
+
+  public init(hook: String, publications: Int, views: Int, settledCents: Int) {
+    self.hook = hook
+    self.publications = publications
+    self.views = views
+    self.settledCents = settledCents
+  }
+}
+
+public struct AdCodeBoard: Codable, Hashable, Sendable {
+  public var counts: AdCodeBoardCounts
+  public var clips: [AdCodeRow]
+
+  public init(counts: AdCodeBoardCounts, clips: [AdCodeRow]) {
+    self.counts = counts
+    self.clips = clips
+  }
+}
+
+public struct AdCodeBoardCounts: Codable, Hashable, Sendable {
+  public var missing: Int
+  public var received: Int
+  public var expiring: Int
+  public var expired: Int
+  public var used: Int
+
+  public init(missing: Int, received: Int, expiring: Int, expired: Int, used: Int) {
+    self.missing = missing
+    self.received = received
+    self.expiring = expiring
+    self.expired = expired
+    self.used = used
+  }
+}
+
+public struct AdCodeRow: Codable, Hashable, Sendable {
+  public var id: String
+  public var campaignId: String
+  public var campaignName: String
+  public var creatorId: String
+  public var creatorName: String
+  public var creatorUsername: String
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var url: String
+  public var views: Int
+  public var verifiedAt: Date?
+  /// `missing`: verified, no code yet. `received`: a code, not used. `expiring`: its end date is within 7 days.
+  /// `expired`: past it. `used`: marked as put into an ad One of: `missing`, `received`, `expiring`, `expired`,
+  /// `used`.
+  public var status: String
+  public var adCode: String?
+  public var adCodeAt: Date?
+  public var adCodeExpiresAt: Date?
+  public var adCodeUsedAt: Date?
+  public var adCodeRemindedAt: Date?
+
+  public init(id: String, campaignId: String, campaignName: String, creatorId: String, creatorName: String, creatorUsername: String, platform: String, url: String, views: Int, verifiedAt: Date? = nil, status: String, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil) {
+    self.id = id
+    self.campaignId = campaignId
+    self.campaignName = campaignName
+    self.creatorId = creatorId
+    self.creatorName = creatorName
+    self.creatorUsername = creatorUsername
+    self.platform = platform
+    self.url = url
+    self.views = views
+    self.verifiedAt = verifiedAt
+    self.status = status
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+  }
+}
+
 public struct PublicationDetail: Codable, Hashable, Sendable {
   public var id: String
   public var participationId: String
@@ -791,23 +1303,35 @@ public struct PublicationDetail: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var lastSyncedAt: Date?
   public var syncError: String?
-  /// Which of the brief's angles the clip takes, when the creator said
+  /// The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on
+  /// the draft it was made from
   public var angle: String?
   /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
   /// code), in a campaign whose `config.rights.paidAds` is on
   public var adCode: String?
   public var adCodeAt: Date?
+  /// When the platform stops honouring the ad code, where the creator said
+  public var adCodeExpiresAt: Date?
+  /// When a member marked the ad code as put into an ad (publications.ad_code.mark_used)
+  public var adCodeUsedAt: Date?
+  /// When the creator was reminded that the clip has no ad code yet; sent once
+  public var adCodeRemindedAt: Date?
+  /// The hook of that angle's library the clip opens with, when the creator said
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// The earlier publication this is the same video as (by the same creator on another account, or by another
   /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
   /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
   /// the video (YouTube)
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
   public var campaignName: String
   public var currency: String
   public var history: [PublicationDetailHistoryItem]
   public var daily: [PublicationDetailDailyItem]
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil, campaignName: String, currency: String, history: [PublicationDetailHistoryItem], daily: [PublicationDetailDailyItem]) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil, campaignName: String, currency: String, history: [PublicationDetailHistoryItem], daily: [PublicationDetailDailyItem]) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -829,7 +1353,14 @@ public struct PublicationDetail: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
     self.campaignName = campaignName
     self.currency = currency
     self.history = history
@@ -865,8 +1396,8 @@ public struct PublicationDetailDailyItem: Codable, Hashable, Sendable {
 
 public struct AmbassadorPerformance: Codable, Hashable, Sendable {
   public var participationId: String
-  /// One of: `invited`, `applied`, `pending_approval`, `approved`, `active`, `suspended`, `rejected`,
-  /// `completed`, `withdrawn`.
+  /// One of: `invited`, `applied`, `pending_approval`, `waitlisted`, `approved`, `active`, `suspended`,
+  /// `rejected`, `completed`, `withdrawn`.
   public var participationStatus: String
   public var campaignId: String
   public var campaignName: String
@@ -1050,9 +1581,10 @@ public struct Payment: Codable, Hashable, Sendable {
   public var status: String
   public var provider: String
   public var externalId: String?
+  public var autoTopUp: Bool
   public var createdAt: Date
 
-  public init(id: String, orgId: String, campaignId: String? = nil, orderId: String? = nil, amountCents: Int, refundedCents: Int, currency: String, status: String, provider: String, externalId: String? = nil, createdAt: Date) {
+  public init(id: String, orgId: String, campaignId: String? = nil, orderId: String? = nil, amountCents: Int, refundedCents: Int, currency: String, status: String, provider: String, externalId: String? = nil, autoTopUp: Bool, createdAt: Date) {
     self.id = id
     self.orgId = orgId
     self.campaignId = campaignId
@@ -1063,6 +1595,7 @@ public struct Payment: Codable, Hashable, Sendable {
     self.status = status
     self.provider = provider
     self.externalId = externalId
+    self.autoTopUp = autoTopUp
     self.createdAt = createdAt
   }
 }
@@ -1082,8 +1615,12 @@ public struct CampaignBudget: Codable, Hashable, Sendable {
   /// Money paid in and not refunded
   public var fundedCents: Int
   public var needsBudget: Bool
+  /// Average charged to the budget per day over the last 7 days; null without enough history Integer cents
+  public var dailySpendCents: Int?
+  /// When the remaining budget runs out at dailySpendCents; null when unknown or not active
+  public var forecastExhaustedAt: Date?
 
-  public init(currency: String, budgetCents: Int, earnedCents: Int, paidCents: Int, unpaidCents: Int, remainingCents: Int, fundedCents: Int, needsBudget: Bool) {
+  public init(currency: String, budgetCents: Int, earnedCents: Int, paidCents: Int, unpaidCents: Int, remainingCents: Int, fundedCents: Int, needsBudget: Bool, dailySpendCents: Int? = nil, forecastExhaustedAt: Date? = nil) {
     self.currency = currency
     self.budgetCents = budgetCents
     self.earnedCents = earnedCents
@@ -1092,6 +1629,8 @@ public struct CampaignBudget: Codable, Hashable, Sendable {
     self.remainingCents = remainingCents
     self.fundedCents = fundedCents
     self.needsBudget = needsBudget
+    self.dailySpendCents = dailySpendCents
+    self.forecastExhaustedAt = forecastExhaustedAt
   }
 }
 
@@ -1204,6 +1743,155 @@ public struct Dispute: Codable, Hashable, Sendable {
     self.resolvedBy = resolvedBy
     self.createdAt = createdAt
     self.resolvedAt = resolvedAt
+  }
+}
+
+public struct CampaignFunnel: Codable, Hashable, Sendable {
+  public var campaignId: String
+  public var currency: String
+  /// The linked referral program (`config.referralCampaignId`); null without one, and then no clip has a referral
+  /// link
+  public var referralCampaignId: String?
+  /// Whether sign-ups, paying customers and revenue are known per clip. True where Click Ambassador attributes
+  /// the customers itself (a program on another platform, reported with the click id). For a Referalli program,
+  /// which attributes customers itself: true once its first referred customer has been read back with the clip
+  /// they came through (the clip id travels as the link's sub-ID and is read from the referral's attribution
+  /// journey, within the hour); until then only views and clicks are per clip
+  public var customersByClip: Bool
+  public var totals: FunnelGroup
+  public var byCreator: [FunnelGroup]
+  public var byAngle: [FunnelGroup]
+  public var byPlatform: [FunnelGroup]
+
+  public init(campaignId: String, currency: String, referralCampaignId: String? = nil, customersByClip: Bool, totals: FunnelGroup, byCreator: [FunnelGroup], byAngle: [FunnelGroup], byPlatform: [FunnelGroup]) {
+    self.campaignId = campaignId
+    self.currency = currency
+    self.referralCampaignId = referralCampaignId
+    self.customersByClip = customersByClip
+    self.totals = totals
+    self.byCreator = byCreator
+    self.byAngle = byAngle
+    self.byPlatform = byPlatform
+  }
+}
+
+public struct FunnelGroup: Codable, Hashable, Sendable {
+  /// The creator's id, the angle or the platform; null for clips without an angle, and for the totals
+  public var key: String?
+  /// The creator's name, the angle or the platform
+  public var label: String
+  public var clips: Int
+  public var views: Int
+  /// What the clips earned for their views, gross
+  public var viewEarningsCents: Int
+  /// Clicks on the clips' own referral links. Null when it is not known, never a zero
+  public var clicks: Int?
+  /// Customers who came through them. Null when it is not known, never a zero
+  public var signups: Int?
+  /// Of those, the ones who have paid. Null when it is not known, never a zero
+  public var paidCustomers: Int?
+  /// Their attributed order value. Null when it is not known, never a zero Integer cents
+  public var revenueCents: Int?
+  /// The creators' commissions on it. Null when it is not known, never a zero Integer cents
+  public var commissionCents: Int?
+  /// viewEarningsCents plus the commissions that are known
+  public var spendCents: Int
+  /// Cost per paying customer: spendCents / paidCustomers; null without a known paying customer Integer cents
+  public var cacCents: Int?
+  /// Return on spend: revenueCents / spendCents (2 = two dollars of revenue per dollar spent); null while revenue
+  /// is not known or nothing was spent
+  public var roas: Double?
+
+  public init(key: String? = nil, label: String, clips: Int, views: Int, viewEarningsCents: Int, clicks: Int? = nil, signups: Int? = nil, paidCustomers: Int? = nil, revenueCents: Int? = nil, commissionCents: Int? = nil, spendCents: Int, cacCents: Int? = nil, roas: Double? = nil) {
+    self.key = key
+    self.label = label
+    self.clips = clips
+    self.views = views
+    self.viewEarningsCents = viewEarningsCents
+    self.clicks = clicks
+    self.signups = signups
+    self.paidCustomers = paidCustomers
+    self.revenueCents = revenueCents
+    self.commissionCents = commissionCents
+    self.spendCents = spendCents
+    self.cacCents = cacCents
+    self.roas = roas
+  }
+}
+
+public struct ClipFunnel: Codable, Hashable, Sendable {
+  public var campaignId: String
+  public var currency: String
+  /// The linked referral program (`config.referralCampaignId`); null without one, and then no clip has a referral
+  /// link
+  public var referralCampaignId: String?
+  /// Whether sign-ups, paying customers and revenue are known per clip. True where Click Ambassador attributes
+  /// the customers itself (a program on another platform, reported with the click id). For a Referalli program,
+  /// which attributes customers itself: true once its first referred customer has been read back with the clip
+  /// they came through (the clip id travels as the link's sub-ID and is read from the referral's attribution
+  /// journey, within the hour); until then only views and clicks are per clip
+  public var customersByClip: Bool
+  public var clips: [ClipFunnelClipsItem]
+
+  public init(campaignId: String, currency: String, referralCampaignId: String? = nil, customersByClip: Bool, clips: [ClipFunnelClipsItem]) {
+    self.campaignId = campaignId
+    self.currency = currency
+    self.referralCampaignId = referralCampaignId
+    self.customersByClip = customersByClip
+    self.clips = clips
+  }
+}
+
+public struct ClipFunnelClipsItem: Codable, Hashable, Sendable {
+  public var publicationId: String
+  public var url: String
+  public var platform: String
+  public var angle: String?
+  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
+  public var status: String
+  public var submittedAt: Date
+  public var creatorId: String
+  public var username: String
+  public var displayName: String
+  public var views: Int
+  /// What the clip has earned for its views, gross
+  public var viewEarningsCents: Int
+  /// The clip's own referral link, for its caption or the creator's bio: it leads where the creator's referral
+  /// link leads and counts the click for this clip. Null until the creator has a referral link in the linked
+  /// program
+  public var referralUrl: String?
+  /// Counted clicks on the clip's link (no bots, not the creator). Null when it is not known, never a zero
+  public var clicks: Int?
+  /// Customers who came through the clip's link. Null when it is not known, never a zero
+  public var signups: Int?
+  /// Of those, the ones who have paid. Null when it is not known, never a zero
+  public var paidCustomers: Int?
+  /// Their attributed order value. Null when it is not known, never a zero Integer cents
+  public var revenueCents: Int?
+  /// The creator's commission on it. Null when it is not known, never a zero Integer cents
+  public var commissionCents: Int?
+  /// (viewEarningsCents + commissionCents) / paidCustomers; null without a paying customer Integer cents
+  public var costPerPaidCustomerCents: Int?
+
+  public init(publicationId: String, url: String, platform: String, angle: String? = nil, status: String, submittedAt: Date, creatorId: String, username: String, displayName: String, views: Int, viewEarningsCents: Int, referralUrl: String? = nil, clicks: Int? = nil, signups: Int? = nil, paidCustomers: Int? = nil, revenueCents: Int? = nil, commissionCents: Int? = nil, costPerPaidCustomerCents: Int? = nil) {
+    self.publicationId = publicationId
+    self.url = url
+    self.platform = platform
+    self.angle = angle
+    self.status = status
+    self.submittedAt = submittedAt
+    self.creatorId = creatorId
+    self.username = username
+    self.displayName = displayName
+    self.views = views
+    self.viewEarningsCents = viewEarningsCents
+    self.referralUrl = referralUrl
+    self.clicks = clicks
+    self.signups = signups
+    self.paidCustomers = paidCustomers
+    self.revenueCents = revenueCents
+    self.commissionCents = commissionCents
+    self.costPerPaidCustomerCents = costPerPaidCustomerCents
   }
 }
 
@@ -1366,6 +2054,160 @@ public struct AmbassadorCampaignAnalyticsByAmbassadorItem: Codable, Hashable, Se
   }
 }
 
+public struct CampaignReportRow: Codable, Hashable, Sendable {
+  public var campaignId: String
+  public var name: String
+  /// One of: `clipping`, `ambassador`.
+  public var type: String
+  public var status: String
+  public var currency: String
+  /// Charged to the budget in the range
+  public var spendCents: Int
+  /// Gained in the range, on verified clips
+  public var views: Int
+  public var clips: Int
+  public var creators: Int
+  /// Referral clicks; null when none were recorded in the range
+  public var clicks: Int?
+  /// Pending and approved
+  public var conversions: Int
+  /// Integer cents
+  public var revenueCents: Int
+  /// Integer cents
+  public var commissionCents: Int
+
+  public init(campaignId: String, name: String, type: String, status: String, currency: String, spendCents: Int, views: Int, clips: Int, creators: Int, clicks: Int? = nil, conversions: Int, revenueCents: Int, commissionCents: Int) {
+    self.campaignId = campaignId
+    self.name = name
+    self.type = type
+    self.status = status
+    self.currency = currency
+    self.spendCents = spendCents
+    self.views = views
+    self.clips = clips
+    self.creators = creators
+    self.clicks = clicks
+    self.conversions = conversions
+    self.revenueCents = revenueCents
+    self.commissionCents = commissionCents
+  }
+}
+
+public struct ReportingSettings: Codable, Hashable, Sendable {
+  /// The weekly report by email; null when off
+  public var report: ReportingSettingsReport?
+  /// The daily digest; null when off. The webhook address is never returned
+  public var digest: ReportingSettingsDigest?
+  /// The organization's own bucket for the weekly data push; null when none. The secret key is never returned
+  public var exportBucket: ReportingSettingsExportBucket?
+
+  public init(report: ReportingSettingsReport? = nil, digest: ReportingSettingsDigest? = nil, exportBucket: ReportingSettingsExportBucket? = nil) {
+    self.report = report
+    self.digest = digest
+    self.exportBucket = exportBucket
+  }
+}
+
+public struct ReportingSettingsReport: Codable, Hashable, Sendable {
+  /// 0 = Sunday to 6 = Saturday, UTC
+  public var weekday: Int
+  /// User ids of members
+  public var recipients: [String]
+
+  public init(weekday: Int, recipients: [String]) {
+    self.weekday = weekday
+    self.recipients = recipients
+  }
+}
+
+public struct ReportingSettingsDigest: Codable, Hashable, Sendable {
+  /// One of: `slack`, `discord`.
+  public var service: String
+  public var hourUtc: Int
+  public var lastSentDay: String?
+  /// Why the last digest was not delivered; null after a delivery
+  public var lastError: String?
+
+  public init(service: String, hourUtc: Int, lastSentDay: String? = nil, lastError: String? = nil) {
+    self.service = service
+    self.hourUtc = hourUtc
+    self.lastSentDay = lastSentDay
+    self.lastError = lastError
+  }
+}
+
+public struct ReportingSettingsExportBucket: Codable, Hashable, Sendable {
+  public var endpoint: String
+  public var bucket: String
+  public var region: String
+  public var accessKeyId: String
+  public var prefix: String
+  /// The Monday of the last week pushed
+  public var lastPushedWeek: String?
+  /// Why the last push failed; null after a success
+  public var lastError: String?
+
+  public init(endpoint: String, bucket: String, region: String, accessKeyId: String, prefix: String, lastPushedWeek: String? = nil, lastError: String? = nil) {
+    self.endpoint = endpoint
+    self.bucket = bucket
+    self.region = region
+    self.accessKeyId = accessKeyId
+    self.prefix = prefix
+    self.lastPushedWeek = lastPushedWeek
+    self.lastError = lastError
+  }
+}
+
+public struct DatasetExport: Codable, Hashable, Sendable {
+  /// One of: `publications`, `earnings`, `participations`, `conversions`.
+  public var dataset: String
+  /// The file's content, RFC 4180
+  public var csv: String
+
+  public init(dataset: String, csv: String) {
+    self.dataset = dataset
+    self.csv = csv
+  }
+}
+
+public struct ExportResult: Codable, Hashable, Sendable {
+  /// For `link`
+  public var files: [ExportResultFilesItem]?
+  /// For `bucket`
+  public var pushed: ExportResultPushed?
+
+  public init(files: [ExportResultFilesItem]? = nil, pushed: ExportResultPushed? = nil) {
+    self.files = files
+    self.pushed = pushed
+  }
+}
+
+public struct ExportResultFilesItem: Codable, Hashable, Sendable {
+  /// One of: `publications`, `earnings`, `participations`, `conversions`.
+  public var dataset: String
+  /// GET it before `expiresAt`
+  public var url: String
+  public var expiresAt: Date
+
+  public init(dataset: String, url: String, expiresAt: Date) {
+    self.dataset = dataset
+    self.url = url
+    self.expiresAt = expiresAt
+  }
+}
+
+/// For `bucket`
+public struct ExportResultPushed: Codable, Hashable, Sendable {
+  public var bucket: String
+  /// The objects written
+  public var keys: [String]
+
+  public init(bucket: String, keys: [String]) {
+    self.bucket = bucket
+    self.keys = keys
+  }
+}
+
 public struct CreatorSearchResult: Codable, Hashable, Sendable {
   public var creatorId: String
   public var username: String
@@ -1406,13 +2248,16 @@ public struct CreatorSearchResultAudience: Codable, Hashable, Sendable {
   /// Present when the figures were read from that platform's own analytics of the creator's connected account;
   /// absent: stated by the creator Always `youtube`.
   public var verified: String?
+  /// With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week
+  public var asOf: String?
   /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
   public var ageGroup: String?
   public var femalePercent: Int?
 
-  public init(countries: [String: Int]? = nil, verified: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+  public init(countries: [String: Int]? = nil, verified: String? = nil, asOf: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
     self.countries = countries
     self.verified = verified
+    self.asOf = asOf
     self.ageGroup = ageGroup
     self.femalePercent = femalePercent
   }
@@ -1452,6 +2297,10 @@ public struct CreatorRecord: Codable, Hashable, Sendable {
   public var tags: [String]
   public var source: String?
   public var preferredCompensation: String?
+  /// The member who looks after this creator
+  public var ownerUserId: String?
+  /// Values of the organization's custom fields (creator_fields.list), by field id
+  public var customFields: [String: String]
   public var trackedSince: Date?
   public var lists: [CreatorRecordListsItem]
   public var campaigns: [CreatorRecordCampaignsItem]
@@ -1459,7 +2308,7 @@ public struct CreatorRecord: Codable, Hashable, Sendable {
   public var earnings: [CreatorRecordEarningsItem]
   public var performance: CreatorRecordPerformance
 
-  public init(creator: CreatorRecordCreator, profile: CreatorRecordProfile? = nil, trust: CreatorRecordTrust, saved: Bool, pipelineStatus: String? = nil, notes: String? = nil, tags: [String], source: String? = nil, preferredCompensation: String? = nil, trackedSince: Date? = nil, lists: [CreatorRecordListsItem], campaigns: [CreatorRecordCampaignsItem], earnings: [CreatorRecordEarningsItem], performance: CreatorRecordPerformance) {
+  public init(creator: CreatorRecordCreator, profile: CreatorRecordProfile? = nil, trust: CreatorRecordTrust, saved: Bool, pipelineStatus: String? = nil, notes: String? = nil, tags: [String], source: String? = nil, preferredCompensation: String? = nil, ownerUserId: String? = nil, customFields: [String: String], trackedSince: Date? = nil, lists: [CreatorRecordListsItem], campaigns: [CreatorRecordCampaignsItem], earnings: [CreatorRecordEarningsItem], performance: CreatorRecordPerformance) {
     self.creator = creator
     self.profile = profile
     self.trust = trust
@@ -1469,6 +2318,8 @@ public struct CreatorRecord: Codable, Hashable, Sendable {
     self.tags = tags
     self.source = source
     self.preferredCompensation = preferredCompensation
+    self.ownerUserId = ownerUserId
+    self.customFields = customFields
     self.trackedSince = trackedSince
     self.lists = lists
     self.campaigns = campaigns
@@ -1602,8 +2453,8 @@ public struct CreatorRecordCampaignsItem: Codable, Hashable, Sendable {
   /// One of: `draft`, `pending_review`, `scheduled`, `active`, `paused`, `budget_exhausted`, `completed`,
   /// `cancelled`, `archived`.
   public var campaignStatus: String
-  /// One of: `invited`, `applied`, `pending_approval`, `approved`, `active`, `suspended`, `rejected`,
-  /// `completed`, `withdrawn`.
+  /// One of: `invited`, `applied`, `pending_approval`, `waitlisted`, `approved`, `active`, `suspended`,
+  /// `rejected`, `completed`, `withdrawn`.
   public var participationStatus: String
   public var joinedAt: Date
   public var acceptedAt: Date?
@@ -1664,9 +2515,12 @@ public struct CreatorRelationship: Codable, Hashable, Sendable {
   public var tags: [String]
   public var source: String?
   public var preferredCompensation: String?
+  public var ownerUserId: String?
+  /// Values of the organization's custom fields (creator_fields.list), by field id
+  public var customFields: [String: String]
   public var createdAt: Date
 
-  public init(id: String, orgId: String, creatorId: String, pipelineStatus: String, notes: String? = nil, tags: [String], source: String? = nil, preferredCompensation: String? = nil, createdAt: Date) {
+  public init(id: String, orgId: String, creatorId: String, pipelineStatus: String, notes: String? = nil, tags: [String], source: String? = nil, preferredCompensation: String? = nil, ownerUserId: String? = nil, customFields: [String: String], createdAt: Date) {
     self.id = id
     self.orgId = orgId
     self.creatorId = creatorId
@@ -1675,6 +2529,8 @@ public struct CreatorRelationship: Codable, Hashable, Sendable {
     self.tags = tags
     self.source = source
     self.preferredCompensation = preferredCompensation
+    self.ownerUserId = ownerUserId
+    self.customFields = customFields
     self.createdAt = createdAt
   }
 }
@@ -1788,6 +2644,122 @@ public struct SavedSearch: Codable, Hashable, Sendable {
     self.params = params
     self.notify = notify
     self.lastCheckedAt = lastCheckedAt
+    self.createdAt = createdAt
+  }
+}
+
+public struct SimilarCreator: Codable, Hashable, Sendable {
+  public var creatorId: String
+  public var username: String
+  public var displayName: String
+  public var avatarUrl: String?
+  public var country: String?
+  public var categories: [String]
+  public var socialAccounts: [SocialAccount]
+  /// One of: `prospect`, `contacted`, `interested`, `invitation_sent`, `registered`, `application_received`,
+  /// `approved`, `active`, `inactive`.
+  public var pipelineStatus: String?
+  public var similarity: Int
+  public var parts: [String: SimilarCreatorPartsValue]
+
+  public init(creatorId: String, username: String, displayName: String, avatarUrl: String? = nil, country: String? = nil, categories: [String], socialAccounts: [SocialAccount], pipelineStatus: String? = nil, similarity: Int, parts: [String: SimilarCreatorPartsValue]) {
+    self.creatorId = creatorId
+    self.username = username
+    self.displayName = displayName
+    self.avatarUrl = avatarUrl
+    self.country = country
+    self.categories = categories
+    self.socialAccounts = socialAccounts
+    self.pipelineStatus = pipelineStatus
+    self.similarity = similarity
+    self.parts = parts
+  }
+}
+
+public struct SimilarCreatorPartsValue: Codable, Hashable, Sendable {
+  public var points: Int
+  /// 0 when the part could not be compared
+  public var max: Int
+
+  public init(points: Int, max: Int) {
+    self.points = points
+    self.max = max
+  }
+}
+
+public struct CreatorField: Codable, Hashable, Sendable {
+  public var id: String
+  public var label: String
+  /// One of: `text`, `number`, `date`.
+  public var type: String
+
+  public init(id: String, label: String, type: String) {
+    self.id = id
+    self.label = label
+    self.type = type
+  }
+}
+
+public struct CreatorTaskWithCreator: Codable, Hashable, Sendable {
+  public var id: String
+  public var orgId: String
+  public var creatorId: String
+  public var title: String
+  public var dueAt: Date?
+  public var assigneeUserId: String?
+  public var doneAt: Date?
+  public var remindedAt: Date?
+  public var createdBy: String?
+  public var createdAt: Date
+  public var creator: CreatorTaskWithCreatorCreator
+
+  public init(id: String, orgId: String, creatorId: String, title: String, dueAt: Date? = nil, assigneeUserId: String? = nil, doneAt: Date? = nil, remindedAt: Date? = nil, createdBy: String? = nil, createdAt: Date, creator: CreatorTaskWithCreatorCreator) {
+    self.id = id
+    self.orgId = orgId
+    self.creatorId = creatorId
+    self.title = title
+    self.dueAt = dueAt
+    self.assigneeUserId = assigneeUserId
+    self.doneAt = doneAt
+    self.remindedAt = remindedAt
+    self.createdBy = createdBy
+    self.createdAt = createdAt
+    self.creator = creator
+  }
+}
+
+public struct CreatorTaskWithCreatorCreator: Codable, Hashable, Sendable {
+  public var username: String
+  public var displayName: String
+
+  public init(username: String, displayName: String) {
+    self.username = username
+    self.displayName = displayName
+  }
+}
+
+public struct CreatorTask: Codable, Hashable, Sendable {
+  public var id: String
+  public var orgId: String
+  public var creatorId: String
+  public var title: String
+  public var dueAt: Date?
+  public var assigneeUserId: String?
+  public var doneAt: Date?
+  public var remindedAt: Date?
+  public var createdBy: String?
+  public var createdAt: Date
+
+  public init(id: String, orgId: String, creatorId: String, title: String, dueAt: Date? = nil, assigneeUserId: String? = nil, doneAt: Date? = nil, remindedAt: Date? = nil, createdBy: String? = nil, createdAt: Date) {
+    self.id = id
+    self.orgId = orgId
+    self.creatorId = creatorId
+    self.title = title
+    self.dueAt = dueAt
+    self.assigneeUserId = assigneeUserId
+    self.doneAt = doneAt
+    self.remindedAt = remindedAt
+    self.createdBy = createdBy
     self.createdAt = createdAt
   }
 }
@@ -1944,10 +2916,13 @@ public struct Asset: Codable, Hashable, Sendable {
   /// One of: `downloadable`, `view_only`, `participants_only`.
   public var access: String
   public var usageNotes: String?
+  public var angleId: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String?
   public var uploadedBy: String?
   public var createdAt: Date
 
-  public init(id: String, orgId: String, campaignId: String? = nil, name: String, kind: String, url: String, access: String, usageNotes: String? = nil, uploadedBy: String? = nil, createdAt: Date) {
+  public init(id: String, orgId: String, campaignId: String? = nil, name: String, kind: String, url: String, access: String, usageNotes: String? = nil, angleId: String? = nil, platform: String? = nil, uploadedBy: String? = nil, createdAt: Date) {
     self.id = id
     self.orgId = orgId
     self.campaignId = campaignId
@@ -1956,6 +2931,8 @@ public struct Asset: Codable, Hashable, Sendable {
     self.url = url
     self.access = access
     self.usageNotes = usageNotes
+    self.angleId = angleId
+    self.platform = platform
     self.uploadedBy = uploadedBy
     self.createdAt = createdAt
   }
@@ -2497,6 +3474,7 @@ public struct Organization: Codable, Hashable, Sendable {
   public var kind: String
   public var name: String
   public var slug: String
+  public var previousSlugs: [String]
   public var website: String?
   public var industry: String?
   public var description: String?
@@ -2506,6 +3484,8 @@ public struct Organization: Codable, Hashable, Sendable {
   public var accentColor: String?
   public var socialLinks: [OrganizationSocialLinksItem]
   public var featuredCampaignId: String?
+  /// The company page's sections, media, theme, sharing settings and brand guidelines (organization.page.update)
+  public var page: OrganizationPage
   public var country: String?
   public var contactEmail: String?
   public var platformFeeBps: Int?
@@ -2514,6 +3494,7 @@ public struct Organization: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var suspendedAt: Date?
   public var createdAt: Date
+  public var verification: OrganizationVerification
   /// Whether the organization has saved its own Anthropic API key (organization.ai_key.set); the key itself is
   /// never returned
   public var aiKeySet: Bool
@@ -2522,11 +3503,12 @@ public struct Organization: Codable, Hashable, Sendable {
   /// From public reviews by creators; null without any
   public var rating: OrganizationRating?
 
-  public init(id: String, kind: String, name: String, slug: String, website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, socialLinks: [OrganizationSocialLinksItem], featuredCampaignId: String? = nil, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, creditLimitCents: Int, sandbox: Bool, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, aiKeySet: Bool, role: String, rating: OrganizationRating? = nil) {
+  public init(id: String, kind: String, name: String, slug: String, previousSlugs: [String], website: String? = nil, industry: String? = nil, description: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, tagline: String? = nil, accentColor: String? = nil, socialLinks: [OrganizationSocialLinksItem], featuredCampaignId: String? = nil, page: OrganizationPage, country: String? = nil, contactEmail: String? = nil, platformFeeBps: Int? = nil, creditLimitCents: Int, sandbox: Bool, verifiedAt: Date? = nil, suspendedAt: Date? = nil, createdAt: Date, verification: OrganizationVerification, aiKeySet: Bool, role: String, rating: OrganizationRating? = nil) {
     self.id = id
     self.kind = kind
     self.name = name
     self.slug = slug
+    self.previousSlugs = previousSlugs
     self.website = website
     self.industry = industry
     self.description = description
@@ -2536,6 +3518,7 @@ public struct Organization: Codable, Hashable, Sendable {
     self.accentColor = accentColor
     self.socialLinks = socialLinks
     self.featuredCampaignId = featuredCampaignId
+    self.page = page
     self.country = country
     self.contactEmail = contactEmail
     self.platformFeeBps = platformFeeBps
@@ -2544,6 +3527,7 @@ public struct Organization: Codable, Hashable, Sendable {
     self.verifiedAt = verifiedAt
     self.suspendedAt = suspendedAt
     self.createdAt = createdAt
+    self.verification = verification
     self.aiKeySet = aiKeySet
     self.role = role
     self.rating = rating
@@ -2561,6 +3545,204 @@ public struct OrganizationSocialLinksItem: Codable, Hashable, Sendable {
   }
 }
 
+/// The company page's sections, media, theme, sharing settings and brand guidelines (organization.page.update)
+public struct OrganizationPage: Codable, Hashable, Sendable {
+  public var sections: OrganizationPageSections
+  /// Plain text. A blank line starts a paragraph; a line starting with `## ` is a heading
+  public var about: String?
+  /// Why creators work with the company: none, or 3 to 6 cards
+  public var values: [OrganizationPageValuesItem]
+  public var faq: [OrganizationPageFaqItem]
+  public var gallery: [OrganizationPageGalleryItem]
+  /// "As seen on": where the company was written about
+  public var press: [OrganizationPagePressItem]
+  public var contact: [OrganizationPageContactItem]
+  /// Campaigns of this organization pinned to the top of the page, in this order, while they are listed
+  public var featuredCampaignIds: [String]
+  /// Which computed figures the page shows. Each appears only once there are enough records behind it
+  public var stats: [String]
+  /// A video in place of the cover: an uploaded MP4 (assets.upload_url), or a YouTube or TikTok link
+  public var videoUrl: String?
+  /// With the accent colour, shades the band behind the page header
+  public var secondaryColor: String?
+  /// The logo shown to visitors whose device uses a dark theme
+  public var logoDarkUrl: String?
+  /// The point of the cover image that stays in view when it is cropped, in percent from the left and from the
+  /// top
+  public var coverFocus: OrganizationPageCoverFocus?
+  /// A cover cropped for phones, shown in place of the cover on screens narrower than 640 px
+  public var coverMobileUrl: String?
+  public var theme: OrganizationPageTheme
+  public var seo: OrganizationPageSeo
+  /// Brand guidelines, shown on the company page and linked from every campaign's brief
+  public var guidelines: OrganizationPageGuidelines
+
+  public init(sections: OrganizationPageSections, about: String? = nil, values: [OrganizationPageValuesItem], faq: [OrganizationPageFaqItem], gallery: [OrganizationPageGalleryItem], press: [OrganizationPagePressItem], contact: [OrganizationPageContactItem], featuredCampaignIds: [String], stats: [String], videoUrl: String? = nil, secondaryColor: String? = nil, logoDarkUrl: String? = nil, coverFocus: OrganizationPageCoverFocus? = nil, coverMobileUrl: String? = nil, theme: OrganizationPageTheme, seo: OrganizationPageSeo, guidelines: OrganizationPageGuidelines) {
+    self.sections = sections
+    self.about = about
+    self.values = values
+    self.faq = faq
+    self.gallery = gallery
+    self.press = press
+    self.contact = contact
+    self.featuredCampaignIds = featuredCampaignIds
+    self.stats = stats
+    self.videoUrl = videoUrl
+    self.secondaryColor = secondaryColor
+    self.logoDarkUrl = logoDarkUrl
+    self.coverFocus = coverFocus
+    self.coverMobileUrl = coverMobileUrl
+    self.theme = theme
+    self.seo = seo
+    self.guidelines = guidelines
+  }
+}
+
+public struct OrganizationPageSections: Codable, Hashable, Sendable {
+  /// Sections in the order the page shows them; ones left out follow in the usual order
+  public var order: [String]
+  /// Sections the page leaves out. `campaigns` is always shown
+  public var hidden: [String]
+
+  public init(order: [String], hidden: [String]) {
+    self.order = order
+    self.hidden = hidden
+  }
+}
+
+public struct OrganizationPageValuesItem: Codable, Hashable, Sendable {
+  /// One of: `dollar`, `bolt`, `clock`, `shield`, `heart`, `star`, `users`, `chart`, `message`, `globe`.
+  public var icon: String
+  public var title: String
+  public var text: String
+
+  public init(icon: String, title: String, text: String) {
+    self.icon = icon
+    self.title = title
+    self.text = text
+  }
+}
+
+public struct OrganizationPageFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
+  }
+}
+
+public struct OrganizationPageGalleryItem: Codable, Hashable, Sendable {
+  /// One of: `image`, `video`.
+  public var type: String
+  /// An address you host, or the `url` assets.upload_url returned. A video: an uploaded file, or a YouTube or
+  /// TikTok link
+  public var url: String
+  public var caption: String?
+
+  public init(type: String, url: String, caption: String? = nil) {
+    self.type = type
+    self.url = url
+    self.caption = caption
+  }
+}
+
+public struct OrganizationPagePressItem: Codable, Hashable, Sendable {
+  public var name: String
+  public var url: String
+  public var logoUrl: String?
+
+  public init(name: String, url: String, logoUrl: String? = nil) {
+    self.name = name
+    self.url = url
+    self.logoUrl = logoUrl
+  }
+}
+
+public struct OrganizationPageContactItem: Codable, Hashable, Sendable {
+  /// Like Email or Discord
+  public var label: String
+  /// An email address or a link
+  public var value: JSONValue
+
+  public init(label: String, value: JSONValue) {
+    self.label = label
+    self.value = value
+  }
+}
+
+/// The point of the cover image that stays in view when it is cropped, in percent from the left and from the top
+public struct OrganizationPageCoverFocus: Codable, Hashable, Sendable {
+  public var x: Int
+  public var y: Int
+
+  public init(x: Int, y: Int) {
+    self.x = x
+    self.y = y
+  }
+}
+
+public struct OrganizationPageTheme: Codable, Hashable, Sendable {
+  /// Corners of the page's buttons: rounded, pill or square One of: `rounded`, `pill`, `square`.
+  public var buttons: String
+  /// How the page's headings are set in the one font the site ships: heavy (extra bold), medium (semibold) or
+  /// caps (capitals) One of: `heavy`, `medium`, `caps`.
+  public var headings: String
+
+  public init(buttons: String, headings: String) {
+    self.buttons = buttons
+    self.headings = headings
+  }
+}
+
+public struct OrganizationPageSeo: Codable, Hashable, Sendable {
+  public var title: String?
+  public var description: String?
+  /// The picture a shared link shows; the cover otherwise
+  public var imageUrl: String?
+  /// Asks search engines not to list the company page
+  public var noindex: Bool
+
+  public init(title: String? = nil, description: String? = nil, imageUrl: String? = nil, noindex: Bool) {
+    self.title = title
+    self.description = description
+    self.imageUrl = imageUrl
+    self.noindex = noindex
+  }
+}
+
+/// Brand guidelines, shown on the company page and linked from every campaign's brief
+public struct OrganizationPageGuidelines: Codable, Hashable, Sendable {
+  public var dos: [String]
+  public var donts: [String]
+  public var approvedClaims: [String]
+  public var bannedClaims: [String]
+
+  public init(dos: [String], donts: [String], approvedClaims: [String], bannedClaims: [String]) {
+    self.dos = dos
+    self.donts = donts
+    self.approvedClaims = approvedClaims
+    self.bannedClaims = bannedClaims
+  }
+}
+
+public struct OrganizationVerification: Codable, Hashable, Sendable {
+  /// `pending`: a domain check was started (organization.verification.start) and has not passed yet One of:
+  /// `verified`, `pending`, `unverified`.
+  public var status: String
+  /// `dns`: the organization proved it controls its website's domain; `manual`: checked by Click Ambassador; null
+  /// while unverified One of: `dns`, `manual`.
+  public var method: String?
+  public var verifiedAt: Date?
+
+  public init(status: String, method: String? = nil, verifiedAt: Date? = nil) {
+    self.status = status
+    self.method = method
+    self.verifiedAt = verifiedAt
+  }
+}
+
 public struct OrganizationRating: Codable, Hashable, Sendable {
   public var average: Double
   public var count: Int
@@ -2568,6 +3750,68 @@ public struct OrganizationRating: Codable, Hashable, Sendable {
   public init(average: Double, count: Int) {
     self.average = average
     self.count = count
+  }
+}
+
+public struct PageSource: Codable, Hashable, Sendable {
+  public var source: String?
+  public var visits: Int
+  public var uniqueVisitors: Int
+  public var applicationsStarted: Int
+  public var applications: Int
+
+  public init(source: String? = nil, visits: Int, uniqueVisitors: Int, applicationsStarted: Int, applications: Int) {
+    self.source = source
+    self.visits = visits
+    self.uniqueVisitors = uniqueVisitors
+    self.applicationsStarted = applicationsStarted
+    self.applications = applications
+  }
+}
+
+public struct PageAnalytics: Codable, Hashable, Sendable {
+  public var views: Int
+  public var uniqueVisitors: Int
+  public var applicationsStarted: Int
+  public var applicationsFinished: Int
+  public var sections: [PageAnalyticsSectionsItem]
+  public var sources: [PageSource]
+
+  public init(views: Int, uniqueVisitors: Int, applicationsStarted: Int, applicationsFinished: Int, sections: [PageAnalyticsSectionsItem], sources: [PageSource]) {
+    self.views = views
+    self.uniqueVisitors = uniqueVisitors
+    self.applicationsStarted = applicationsStarted
+    self.applicationsFinished = applicationsFinished
+    self.sections = sections
+    self.sources = sources
+  }
+}
+
+public struct PageAnalyticsSectionsItem: Codable, Hashable, Sendable {
+  /// A section of the company page, or `reviews`
+  public var section: String
+  public var views: Int
+
+  public init(section: String, views: Int) {
+    self.section = section
+    self.views = views
+  }
+}
+
+public struct VerificationRecord: Codable, Hashable, Sendable {
+  public var domain: String
+  /// Always `TXT`.
+  public var recordType: String
+  /// The name of the record, like _clickambassador.example.com
+  public var recordName: String
+  /// Its exact value
+  public var recordValue: String
+
+  public init(domain: String, recordType: String, recordName: String, recordValue: String) {
+    self.domain = domain
+    self.recordType = recordType
+    self.recordName = recordName
+    self.recordValue = recordValue
   }
 }
 
@@ -2649,6 +3893,10 @@ public struct CreatorProfile: Codable, Hashable, Sendable {
   public var featuredAccountIds: [String]
   /// Whether the creator appears in the public directory
   public var listedPublicly: Bool
+  /// Whether companies' public pages and campaign listings may show this creator's verified clips, with their
+  /// name, the clip's views and a band of what they earned there (never the exact amount). Off unless the creator
+  /// turns it on
+  public var showcaseClips: Bool
   /// Whether the Stripe payout account, if any, can receive money
   public var payoutsEnabled: Bool
   /// Set while the platform has suspended this creator: joining, messaging and payouts are refused
@@ -2656,7 +3904,7 @@ public struct CreatorProfile: Codable, Hashable, Sendable {
   public var createdAt: Date
   public var socialAccounts: [CreatorSocialAccount]
 
-  public init(id: String, username: String, displayName: String, bio: String? = nil, avatarUrl: String? = nil, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, country: String? = nil, languages: [String], categories: [String], preferredPlatforms: [String], creatorTypes: [String], audienceNotes: String? = nil, audience: CreatorProfileAudience? = nil, availability: String, links: [CreatorProfileLinksItem], sections: CreatorProfileSections, featuredAccountIds: [String], listedPublicly: Bool, payoutsEnabled: Bool, suspendedAt: Date? = nil, createdAt: Date, socialAccounts: [CreatorSocialAccount]) {
+  public init(id: String, username: String, displayName: String, bio: String? = nil, avatarUrl: String? = nil, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, country: String? = nil, languages: [String], categories: [String], preferredPlatforms: [String], creatorTypes: [String], audienceNotes: String? = nil, audience: CreatorProfileAudience? = nil, availability: String, links: [CreatorProfileLinksItem], sections: CreatorProfileSections, featuredAccountIds: [String], listedPublicly: Bool, showcaseClips: Bool, payoutsEnabled: Bool, suspendedAt: Date? = nil, createdAt: Date, socialAccounts: [CreatorSocialAccount]) {
     self.id = id
     self.username = username
     self.displayName = displayName
@@ -2677,6 +3925,7 @@ public struct CreatorProfile: Codable, Hashable, Sendable {
     self.sections = sections
     self.featuredAccountIds = featuredAccountIds
     self.listedPublicly = listedPublicly
+    self.showcaseClips = showcaseClips
     self.payoutsEnabled = payoutsEnabled
     self.suspendedAt = suspendedAt
     self.createdAt = createdAt
@@ -2690,13 +3939,16 @@ public struct CreatorProfileAudience: Codable, Hashable, Sendable {
   /// Present when the figures were read from that platform's own analytics of the creator's connected account;
   /// absent: stated by the creator Always `youtube`.
   public var verified: String?
+  /// With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week
+  public var asOf: String?
   /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
   public var ageGroup: String?
   public var femalePercent: Int?
 
-  public init(countries: [String: Int]? = nil, verified: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+  public init(countries: [String: Int]? = nil, verified: String? = nil, asOf: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
     self.countries = countries
     self.verified = verified
+    self.asOf = asOf
     self.ageGroup = ageGroup
     self.femalePercent = femalePercent
   }
@@ -2732,15 +3984,20 @@ public struct CreatorSocialAccount: Codable, Hashable, Sendable {
   /// False: the number was typed by the creator and is not checked
   public var followersVerified: Bool
   public var ownershipVerified: Bool
-  /// One of: `none`, `oauth`, `bio_code`, `manual`.
+  /// One of: `none`, `oauth`, `bio_code`, `manual`, `dm_code`.
   public var ownershipProof: String
   /// The code to paste into the account's public bio, once verification was started
   public var verificationCode: String?
+  /// A proof by code lasts 90 days: after this the account is unverified until proven again. Null for sign-in and
+  /// unverified accounts
+  public var verifyAgainBy: Date?
+  /// When a code was last sent to the account by direct message; null when none is waiting
+  public var messageCodeSentAt: Date?
   public var createdAt: Date
   /// The creator signed in with the platform, so its own numbers can be read
   public var oauthConnected: Bool
 
-  public init(id: String, platform: String, handle: String, profileUrl: String? = nil, followers: Int? = nil, followersVerified: Bool, ownershipVerified: Bool, ownershipProof: String, verificationCode: String? = nil, createdAt: Date, oauthConnected: Bool) {
+  public init(id: String, platform: String, handle: String, profileUrl: String? = nil, followers: Int? = nil, followersVerified: Bool, ownershipVerified: Bool, ownershipProof: String, verificationCode: String? = nil, verifyAgainBy: Date? = nil, messageCodeSentAt: Date? = nil, createdAt: Date, oauthConnected: Bool) {
     self.id = id
     self.platform = platform
     self.handle = handle
@@ -2750,8 +4007,34 @@ public struct CreatorSocialAccount: Codable, Hashable, Sendable {
     self.ownershipVerified = ownershipVerified
     self.ownershipProof = ownershipProof
     self.verificationCode = verificationCode
+    self.verifyAgainBy = verifyAgainBy
+    self.messageCodeSentAt = messageCodeSentAt
     self.createdAt = createdAt
     self.oauthConnected = oauthConnected
+  }
+}
+
+public struct CreatorReferrals: Codable, Hashable, Sendable {
+  public var url: String
+  public var invited: Int
+  public var bonuses: [CreatorReferralsBonusesItem]
+
+  public init(url: String, invited: Int, bonuses: [CreatorReferralsBonusesItem]) {
+    self.url = url
+    self.invited = invited
+    self.bonuses = bonuses
+  }
+}
+
+public struct CreatorReferralsBonusesItem: Codable, Hashable, Sendable {
+  public var currency: String
+  public var bonuses: Int
+  public var netCents: Int
+
+  public init(currency: String, bonuses: Int, netCents: Int) {
+    self.currency = currency
+    self.bonuses = bonuses
+    self.netCents = netCents
   }
 }
 
@@ -2899,18 +4182,20 @@ public struct CreatorMarketplaceCampaign: Codable, Hashable, Sendable {
   public var startsAt: Date?
   public var endsAt: Date?
   public var orgName: String
+  /// Whether the organization behind the campaign is verified
+  public var orgVerified: Bool
   public var brand: CreatorMarketplaceCampaignBrand?
   public var headline: JSONValue
   /// Clipping: the brief's length guidance. Ambassador: the product promoted
   public var summary: String?
   public var coverUrl: String?
-  /// This creator's participation, if any One of: `invited`, `applied`, `pending_approval`, `approved`, `active`,
-  /// `suspended`, `rejected`, `completed`, `withdrawn`.
+  /// This creator's participation, if any One of: `invited`, `applied`, `pending_approval`, `waitlisted`,
+  /// `approved`, `active`, `suspended`, `rejected`, `completed`, `withdrawn`.
   public var participationStatus: String?
   /// Whether the creator saved it
   public var saved: Bool
 
-  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, brand: CreatorMarketplaceCampaignBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, participationStatus: String? = nil, saved: Bool) {
+  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, orgVerified: Bool, brand: CreatorMarketplaceCampaignBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, participationStatus: String? = nil, saved: Bool) {
     self.id = id
     self.name = name
     self.description = description
@@ -2922,6 +4207,7 @@ public struct CreatorMarketplaceCampaign: Codable, Hashable, Sendable {
     self.startsAt = startsAt
     self.endsAt = endsAt
     self.orgName = orgName
+    self.orgVerified = orgVerified
     self.brand = brand
     self.headline = headline
     self.summary = summary
@@ -2971,18 +4257,20 @@ public struct CreatorRecommendedCampaign: Codable, Hashable, Sendable {
   public var startsAt: Date?
   public var endsAt: Date?
   public var orgName: String
+  /// Whether the organization behind the campaign is verified
+  public var orgVerified: Bool
   public var brand: CreatorRecommendedCampaignBrand?
   public var headline: JSONValue
   /// Clipping: the brief's length guidance. Ambassador: the product promoted
   public var summary: String?
   public var coverUrl: String?
-  /// This creator's participation, if any One of: `invited`, `applied`, `pending_approval`, `approved`, `active`,
-  /// `suspended`, `rejected`, `completed`, `withdrawn`.
+  /// This creator's participation, if any One of: `invited`, `applied`, `pending_approval`, `waitlisted`,
+  /// `approved`, `active`, `suspended`, `rejected`, `completed`, `withdrawn`.
   public var participationStatus: String?
   /// Why it is recommended, in a sentence
   public var reason: String
 
-  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, brand: CreatorRecommendedCampaignBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, participationStatus: String? = nil, reason: String) {
+  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, orgVerified: Bool, brand: CreatorRecommendedCampaignBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, participationStatus: String? = nil, reason: String) {
     self.id = id
     self.name = name
     self.description = description
@@ -2994,6 +4282,7 @@ public struct CreatorRecommendedCampaign: Codable, Hashable, Sendable {
     self.startsAt = startsAt
     self.endsAt = endsAt
     self.orgName = orgName
+    self.orgVerified = orgVerified
     self.brand = brand
     self.headline = headline
     self.summary = summary
@@ -3031,13 +4320,15 @@ public struct PublicCampaignCard: Codable, Hashable, Sendable {
   public var startsAt: Date?
   public var endsAt: Date?
   public var orgName: String
+  /// Whether the organization behind the campaign is verified
+  public var orgVerified: Bool
   public var brand: PublicCampaignCardBrand?
   public var headline: JSONValue
   /// Clipping: the brief's length guidance. Ambassador: the product promoted
   public var summary: String?
   public var coverUrl: String?
 
-  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, brand: PublicCampaignCardBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil) {
+  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, orgVerified: Bool, brand: PublicCampaignCardBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil) {
     self.id = id
     self.name = name
     self.description = description
@@ -3049,6 +4340,7 @@ public struct PublicCampaignCard: Codable, Hashable, Sendable {
     self.startsAt = startsAt
     self.endsAt = endsAt
     self.orgName = orgName
+    self.orgVerified = orgVerified
     self.brand = brand
     self.headline = headline
     self.summary = summary
@@ -3147,22 +4439,24 @@ public struct CreatorParticipation: Codable, Hashable, Sendable {
   public var id: String
   public var campaignId: String
   public var creatorId: String
-  /// One of: `invited`, `applied`, `pending_approval`, `approved`, `active`, `suspended`, `rejected`,
-  /// `completed`, `withdrawn`.
+  /// One of: `invited`, `applied`, `pending_approval`, `waitlisted`, `approved`, `active`, `suspended`,
+  /// `rejected`, `completed`, `withdrawn`.
   public var status: String
   public var applicationNote: String?
   public var applicationAnswers: [CreatorParticipationApplicationAnswersItem]
   public var invitationId: String?
   public var socialAccountIds: [String]
+  public var source: String?
   /// Terms agreed with this creator that replace the campaign's, when the business set any
   public var compensationOverride: JSONValue
   public var referralParticipantId: String?
   public var referralCode: String?
   public var referralUrl: String?
   public var acceptedAt: Date?
+  public var waitlistedAt: Date?
   public var createdAt: Date
 
-  public init(id: String, campaignId: String, creatorId: String, status: String, applicationNote: String? = nil, applicationAnswers: [CreatorParticipationApplicationAnswersItem], invitationId: String? = nil, socialAccountIds: [String], compensationOverride: JSONValue, referralParticipantId: String? = nil, referralCode: String? = nil, referralUrl: String? = nil, acceptedAt: Date? = nil, createdAt: Date) {
+  public init(id: String, campaignId: String, creatorId: String, status: String, applicationNote: String? = nil, applicationAnswers: [CreatorParticipationApplicationAnswersItem], invitationId: String? = nil, socialAccountIds: [String], source: String? = nil, compensationOverride: JSONValue, referralParticipantId: String? = nil, referralCode: String? = nil, referralUrl: String? = nil, acceptedAt: Date? = nil, waitlistedAt: Date? = nil, createdAt: Date) {
     self.id = id
     self.campaignId = campaignId
     self.creatorId = creatorId
@@ -3171,11 +4465,13 @@ public struct CreatorParticipation: Codable, Hashable, Sendable {
     self.applicationAnswers = applicationAnswers
     self.invitationId = invitationId
     self.socialAccountIds = socialAccountIds
+    self.source = source
     self.compensationOverride = compensationOverride
     self.referralParticipantId = referralParticipantId
     self.referralCode = referralCode
     self.referralUrl = referralUrl
     self.acceptedAt = acceptedAt
+    self.waitlistedAt = waitlistedAt
     self.createdAt = createdAt
   }
 }
@@ -3208,16 +4504,18 @@ public struct CreatorCampaignCard: Codable, Hashable, Sendable {
   public var startsAt: Date?
   public var endsAt: Date?
   public var orgName: String
+  /// Whether the organization behind the campaign is verified
+  public var orgVerified: Bool
   public var brand: CreatorCampaignCardBrand?
   public var headline: JSONValue
   /// Clipping: the brief's length guidance. Ambassador: the product promoted
   public var summary: String?
   public var coverUrl: String?
-  /// This creator's participation, if any One of: `invited`, `applied`, `pending_approval`, `approved`, `active`,
-  /// `suspended`, `rejected`, `completed`, `withdrawn`.
+  /// This creator's participation, if any One of: `invited`, `applied`, `pending_approval`, `waitlisted`,
+  /// `approved`, `active`, `suspended`, `rejected`, `completed`, `withdrawn`.
   public var participationStatus: String?
 
-  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, brand: CreatorCampaignCardBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, participationStatus: String? = nil) {
+  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, orgVerified: Bool, brand: CreatorCampaignCardBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, participationStatus: String? = nil) {
     self.id = id
     self.name = name
     self.description = description
@@ -3229,6 +4527,7 @@ public struct CreatorCampaignCard: Codable, Hashable, Sendable {
     self.startsAt = startsAt
     self.endsAt = endsAt
     self.orgName = orgName
+    self.orgVerified = orgVerified
     self.brand = brand
     self.headline = headline
     self.summary = summary
@@ -3265,6 +4564,8 @@ public struct CreatorCampaignOffer: Codable, Hashable, Sendable {
   public var startsAt: Date?
   public var endsAt: Date?
   public var orgName: String
+  /// Whether the organization behind the campaign is verified
+  public var orgVerified: Bool
   public var brand: CreatorCampaignOfferBrand?
   public var headline: JSONValue
   /// Clipping: the brief's length guidance. Ambassador: the product promoted
@@ -3277,12 +4578,24 @@ public struct CreatorCampaignOffer: Codable, Hashable, Sendable {
   public var eligibility: CreatorCampaignOfferEligibility
   /// What a creator earns. Program credentials and link templates are never included
   public var terms: JSONValue
+  /// A change of terms that creators were given notice of: `terms` still shows what is in force, this what
+  /// changes and when. Clips submitted before `effectiveAt` keep the current terms
+  public var upcomingTerms: CreatorCampaignOfferUpcomingTerms?
   /// Cover, gallery, highlights, FAQ, application questions and perks
   public var presentation: CreatorCampaignOfferPresentation
+  /// Counts the business chose to show (`presentation.liveStats`): accepted creators, verified clips, cents paid
+  /// out to creators. Each null when switched off or still zero
+  public var stats: CreatorCampaignOfferStats?
+  /// The translation applied to `name`, `description`, `presentation.highlights` and `presentation.faq` (see the
+  /// `locale` query parameter); null: as the business first wrote them
+  public var locale: String?
+  /// The campaign's most viewed verified clips, only of creators who agreed to have their work shown; each with
+  /// the range of what it earned. Empty when the listing hides its `clips` section
+  public var exampleClips: [CreatorCampaignOfferExampleClipsItem]?
   public var participation: CreatorParticipation?
   public var eligibilityCheck: CreatorCampaignOfferEligibilityCheck?
 
-  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, brand: CreatorCampaignOfferBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, currency: String, company: CreatorCampaignOfferCompany, brief: CreatorCampaignOfferBrief? = nil, eligibility: CreatorCampaignOfferEligibility, terms: JSONValue, presentation: CreatorCampaignOfferPresentation, participation: CreatorParticipation? = nil, eligibilityCheck: CreatorCampaignOfferEligibilityCheck? = nil) {
+  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, orgVerified: Bool, brand: CreatorCampaignOfferBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, currency: String, company: CreatorCampaignOfferCompany, brief: CreatorCampaignOfferBrief? = nil, eligibility: CreatorCampaignOfferEligibility, terms: JSONValue, upcomingTerms: CreatorCampaignOfferUpcomingTerms? = nil, presentation: CreatorCampaignOfferPresentation, stats: CreatorCampaignOfferStats? = nil, locale: String? = nil, exampleClips: [CreatorCampaignOfferExampleClipsItem]? = nil, participation: CreatorParticipation? = nil, eligibilityCheck: CreatorCampaignOfferEligibilityCheck? = nil) {
     self.id = id
     self.name = name
     self.description = description
@@ -3294,6 +4607,7 @@ public struct CreatorCampaignOffer: Codable, Hashable, Sendable {
     self.startsAt = startsAt
     self.endsAt = endsAt
     self.orgName = orgName
+    self.orgVerified = orgVerified
     self.brand = brand
     self.headline = headline
     self.summary = summary
@@ -3303,7 +4617,11 @@ public struct CreatorCampaignOffer: Codable, Hashable, Sendable {
     self.brief = brief
     self.eligibility = eligibility
     self.terms = terms
+    self.upcomingTerms = upcomingTerms
     self.presentation = presentation
+    self.stats = stats
+    self.locale = locale
+    self.exampleClips = exampleClips
     self.participation = participation
     self.eligibilityCheck = eligibilityCheck
   }
@@ -3325,11 +4643,30 @@ public struct CreatorCampaignOfferCompany: Codable, Hashable, Sendable {
   public var slug: String
   public var name: String
   public var verified: Bool
+  /// The company's brand guidelines (do's, don'ts, approved and banned claims) every brief is read with; null
+  /// when it wrote none Brand guidelines, shown on the company page and linked from every campaign's brief
+  public var guidelines: CreatorCampaignOfferCompanyGuidelines?
 
-  public init(slug: String, name: String, verified: Bool) {
+  public init(slug: String, name: String, verified: Bool, guidelines: CreatorCampaignOfferCompanyGuidelines? = nil) {
     self.slug = slug
     self.name = name
     self.verified = verified
+    self.guidelines = guidelines
+  }
+}
+
+/// Brand guidelines, shown on the company page and linked from every campaign's brief
+public struct CreatorCampaignOfferCompanyGuidelines: Codable, Hashable, Sendable {
+  public var dos: [String]
+  public var donts: [String]
+  public var approvedClaims: [String]
+  public var bannedClaims: [String]
+
+  public init(dos: [String], donts: [String], approvedClaims: [String], bannedClaims: [String]) {
+    self.dos = dos
+    self.donts = donts
+    self.approvedClaims = approvedClaims
+    self.bannedClaims = bannedClaims
   }
 }
 
@@ -3340,12 +4677,15 @@ public struct CreatorCampaignOfferBrief: Codable, Hashable, Sendable {
   public var messaging: String?
   /// Accounts or names every publication must mention
   public var requiredMentions: [String]
+  /// Names that must be said out loud in the video, checked against what is heard in a draft
+  public var spokenMentions: [String]
   /// Hashtags every publication must carry
   public var hashtags: [String]
   /// Things creators must not say
   public var prohibitedClaims: [String]
-  /// Content angles creators can pick from, like "before and after" or "day in the life"
-  public var angles: [String]
+  /// Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples
+  /// and optionally its own rate. A plain string is an angle of that name and nothing more
+  public var angles: [JSONValue]
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
   /// Shortest clip accepted, in seconds; drafts are checked against it
@@ -3365,10 +4705,11 @@ public struct CreatorCampaignOfferBrief: Codable, Hashable, Sendable {
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], spokenMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [JSONValue], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
+    self.spokenMentions = spokenMentions
     self.hashtags = hashtags
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
@@ -3401,22 +4742,97 @@ public struct CreatorCampaignOfferEligibility: Codable, Hashable, Sendable {
   }
 }
 
+public struct CreatorCampaignOfferUpcomingTerms: Codable, Hashable, Sendable {
+  public var effectiveAt: Date
+  public var changes: [String: CreatorCampaignOfferUpcomingTermsChangesValue]
+
+  public init(effectiveAt: Date, changes: [String: CreatorCampaignOfferUpcomingTermsChangesValue]) {
+    self.effectiveAt = effectiveAt
+    self.changes = changes
+  }
+}
+
+public struct CreatorCampaignOfferUpcomingTermsChangesValue: Codable, Hashable, Sendable {
+  public var from: JSONValue
+  public var to: JSONValue
+
+  public init(from: JSONValue, to: JSONValue) {
+    self.from = from
+    self.to = to
+  }
+}
+
 /// Cover, gallery, highlights, FAQ, application questions and perks
 public struct CreatorCampaignOfferPresentation: Codable, Hashable, Sendable {
+  public var sections: CreatorCampaignOfferPresentationSections
+  /// The language the listing's own text is written in
+  public var language: String
+  /// The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`,
+  /// `faq`, written by the business. The public listing picks one from the visitor's browser languages, the
+  /// creator workspace from the creator's languages; nothing is translated by machine
+  public var translations: [String: CreatorCampaignOfferPresentationTranslationsValue]
   public var coverUrl: String?
-  public var gallery: [String]
+  /// Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host
+  /// or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+  public var gallery: [JSONValue]
+  /// Counts the listing shows, computed from records: creators (accepted creators), clips (verified
+  /// publications), paid (paid out to creators). Each appears once it is above zero
+  public var liveStats: [String]
   public var highlights: [String]
   public var faq: [CreatorCampaignOfferPresentationFaqItem]
   public var questions: [CreatorCampaignOfferPresentationQuestionsItem]
   public var perks: [String]
 
-  public init(coverUrl: String? = nil, gallery: [String], highlights: [String], faq: [CreatorCampaignOfferPresentationFaqItem], questions: [CreatorCampaignOfferPresentationQuestionsItem], perks: [String]) {
+  public init(sections: CreatorCampaignOfferPresentationSections, language: String, translations: [String: CreatorCampaignOfferPresentationTranslationsValue], coverUrl: String? = nil, gallery: [JSONValue], liveStats: [String], highlights: [String], faq: [CreatorCampaignOfferPresentationFaqItem], questions: [CreatorCampaignOfferPresentationQuestionsItem], perks: [String]) {
+    self.sections = sections
+    self.language = language
+    self.translations = translations
     self.coverUrl = coverUrl
     self.gallery = gallery
+    self.liveStats = liveStats
     self.highlights = highlights
     self.faq = faq
     self.questions = questions
     self.perks = perks
+  }
+}
+
+public struct CreatorCampaignOfferPresentationSections: Codable, Hashable, Sendable {
+  /// Sections in the order the listing shows them; ones left out follow in the usual order
+  public var order: [String]
+  /// Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips,
+  /// the campaign's most viewed verified clips of creators who agreed to be shown
+  public var hidden: [String]
+
+  public init(order: [String], hidden: [String]) {
+    self.order = order
+    self.hidden = hidden
+  }
+}
+
+public struct CreatorCampaignOfferPresentationTranslationsValue: Codable, Hashable, Sendable {
+  /// The listing's title, in place of the campaign name
+  public var headline: String?
+  /// In place of the campaign description
+  public var summary: String?
+  public var highlights: [String]?
+  public var faq: [CreatorCampaignOfferPresentationTranslationsValueFaqItem]?
+
+  public init(headline: String? = nil, summary: String? = nil, highlights: [String]? = nil, faq: [CreatorCampaignOfferPresentationTranslationsValueFaqItem]? = nil) {
+    self.headline = headline
+    self.summary = summary
+    self.highlights = highlights
+    self.faq = faq
+  }
+}
+
+public struct CreatorCampaignOfferPresentationTranslationsValueFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
   }
 }
 
@@ -3447,6 +4863,64 @@ public struct CreatorCampaignOfferPresentationQuestionsItem: Codable, Hashable, 
   }
 }
 
+/// Counts the business chose to show (`presentation.liveStats`): accepted creators, verified clips, cents paid
+/// out to creators. Each null when switched off or still zero
+public struct CreatorCampaignOfferStats: Codable, Hashable, Sendable {
+  public var creators: Int?
+  public var clips: Int?
+  /// Integer cents
+  public var paidCents: Int?
+
+  public init(creators: Int? = nil, clips: Int? = nil, paidCents: Int? = nil) {
+    self.creators = creators
+    self.clips = clips
+    self.paidCents = paidCents
+  }
+}
+
+public struct CreatorCampaignOfferExampleClipsItem: Codable, Hashable, Sendable {
+  public var url: String
+  public var platform: String
+  public var views: Int
+  public var creator: CreatorCampaignOfferExampleClipsItemCreator
+  public var earnings: EarningsBand?
+  public var currency: String
+
+  public init(url: String, platform: String, views: Int, creator: CreatorCampaignOfferExampleClipsItemCreator, earnings: EarningsBand? = nil, currency: String) {
+    self.url = url
+    self.platform = platform
+    self.views = views
+    self.creator = creator
+    self.earnings = earnings
+    self.currency = currency
+  }
+}
+
+public struct CreatorCampaignOfferExampleClipsItemCreator: Codable, Hashable, Sendable {
+  public var displayName: String
+  /// Null when the creator is not in the public directory
+  public var username: String?
+  public var avatarUrl: String?
+
+  public init(displayName: String, username: String? = nil, avatarUrl: String? = nil) {
+    self.displayName = displayName
+    self.username = username
+    self.avatarUrl = avatarUrl
+  }
+}
+
+public struct EarningsBand: Codable, Hashable, Sendable {
+  /// Integer cents
+  public var minCents: Int
+  /// Null: no upper end Integer cents
+  public var maxCents: Int?
+
+  public init(minCents: Int, maxCents: Int? = nil) {
+    self.minCents = minCents
+    self.maxCents = maxCents
+  }
+}
+
 public struct CreatorCampaignOfferEligibilityCheck: Codable, Hashable, Sendable {
   public var eligible: Bool
   /// Why the creator does not qualify; empty when eligible
@@ -3467,8 +4941,12 @@ public struct CreatorCampaignAsset: Codable, Hashable, Sendable {
   public var access: String
   public var usageNotes: String?
   public var canDownload: Bool
+  /// The angle whose kit it belongs to; null: for every angle
+  public var angleId: String?
+  /// The platform it is cut for; null: for any
+  public var platform: String?
 
-  public init(id: String, name: String, kind: String, url: String, access: String, usageNotes: String? = nil, canDownload: Bool) {
+  public init(id: String, name: String, kind: String, url: String, access: String, usageNotes: String? = nil, canDownload: Bool, angleId: String? = nil, platform: String? = nil) {
     self.id = id
     self.name = name
     self.kind = kind
@@ -3476,6 +4954,8 @@ public struct CreatorCampaignAsset: Codable, Hashable, Sendable {
     self.access = access
     self.usageNotes = usageNotes
     self.canDownload = canDownload
+    self.angleId = angleId
+    self.platform = platform
   }
 }
 
@@ -3538,12 +5018,15 @@ public struct CreatorInvitationPreviewCampaignBrief: Codable, Hashable, Sendable
   public var messaging: String?
   /// Accounts or names every publication must mention
   public var requiredMentions: [String]
+  /// Names that must be said out loud in the video, checked against what is heard in a draft
+  public var spokenMentions: [String]
   /// Hashtags every publication must carry
   public var hashtags: [String]
   /// Things creators must not say
   public var prohibitedClaims: [String]
-  /// Content angles creators can pick from, like "before and after" or "day in the life"
-  public var angles: [String]
+  /// Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples
+  /// and optionally its own rate. A plain string is an angle of that name and nothing more
+  public var angles: [JSONValue]
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
   /// Shortest clip accepted, in seconds; drafts are checked against it
@@ -3563,10 +5046,11 @@ public struct CreatorInvitationPreviewCampaignBrief: Codable, Hashable, Sendable
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], spokenMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [JSONValue], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
+    self.spokenMentions = spokenMentions
     self.hashtags = hashtags
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
@@ -3584,8 +5068,8 @@ public struct CreatorInvitationPreviewCampaignBrief: Codable, Hashable, Sendable
 
 public struct CreatorReferralLink: Codable, Hashable, Sendable {
   public var participationId: String
-  /// One of: `invited`, `applied`, `pending_approval`, `approved`, `active`, `suspended`, `rejected`,
-  /// `completed`, `withdrawn`.
+  /// One of: `invited`, `applied`, `pending_approval`, `waitlisted`, `approved`, `active`, `suspended`,
+  /// `rejected`, `completed`, `withdrawn`.
   public var participationStatus: String
   public var campaignId: String
   public var campaignName: String
@@ -3652,8 +5136,8 @@ public struct CreatorReferralLink: Codable, Hashable, Sendable {
 
 public struct CreatorReferralLinkDetail: Codable, Hashable, Sendable {
   public var participationId: String
-  /// One of: `invited`, `applied`, `pending_approval`, `approved`, `active`, `suspended`, `rejected`,
-  /// `completed`, `withdrawn`.
+  /// One of: `invited`, `applied`, `pending_approval`, `waitlisted`, `approved`, `active`, `suspended`,
+  /// `rejected`, `completed`, `withdrawn`.
   public var participationStatus: String
   public var campaignId: String
   public var campaignName: String
@@ -3764,35 +5248,48 @@ public struct CreatorDraft: Codable, Hashable, Sendable {
   public var creatorId: String
   /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
   public var platform: String
+  public var angle: String?
+  public var hook: String?
   /// One of: `pending`, `changes_requested`, `approved`, `rejected`.
   public var status: String
   /// Every version sent with the answer it got, oldest first; the last is the current one
   public var rounds: [CreatorDraftRoundsItem]
-  /// The current version against the brief; fix what is not ok before the reviewer has to ask
+  /// The current version against the brief: mentions (written or said), `spokenMentions` (must be said),
+  /// hashtags, disclosure, prohibited claims (in the caption and in what is said, word for word, and by meaning
+  /// where the organization saved an AI key), length and frame
   public var checks: [CreatorDraftChecksItem]
+  /// What is said in the current version's video, heard by our own speech-to-text; `text` is empty when nobody
+  /// speaks. Null when the draft is not a video file at a public https address (a page that plays it cannot be
+  /// heard)
+  public var transcript: CreatorDraftTranscript?
   public var publicationId: String?
-  /// The published post compared with this draft (hashtags, length), where the platform lets the post be read;
-  /// null until then. Not ok: the publication waits for a reviewer and earns nothing meanwhile
+  /// The published post compared with this draft, once; null until then. `ok: false`: the publication waits for a
+  /// reviewer and earns nothing meanwhile (fraud alert `draft_mismatch`)
   public var postMatch: CreatorDraftPostMatch?
   public var submittedAt: Date
+  public var slaWarnedAt: Date?
   public var decidedAt: Date?
   public var createdAt: Date
   public var creatorName: String
   public var creatorUsername: String
   public var campaignName: String
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, status: String, rounds: [CreatorDraftRoundsItem], checks: [CreatorDraftChecksItem], publicationId: String? = nil, postMatch: CreatorDraftPostMatch? = nil, submittedAt: Date, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, platform: String, angle: String? = nil, hook: String? = nil, status: String, rounds: [CreatorDraftRoundsItem], checks: [CreatorDraftChecksItem], transcript: CreatorDraftTranscript? = nil, publicationId: String? = nil, postMatch: CreatorDraftPostMatch? = nil, submittedAt: Date, slaWarnedAt: Date? = nil, decidedAt: Date? = nil, createdAt: Date, creatorName: String, creatorUsername: String, campaignName: String) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
     self.creatorId = creatorId
     self.platform = platform
+    self.angle = angle
+    self.hook = hook
     self.status = status
     self.rounds = rounds
     self.checks = checks
+    self.transcript = transcript
     self.publicationId = publicationId
     self.postMatch = postMatch
     self.submittedAt = submittedAt
+    self.slaWarnedAt = slaWarnedAt
     self.decidedAt = decidedAt
     self.createdAt = createdAt
     self.creatorName = creatorName
@@ -3853,28 +5350,175 @@ public struct CreatorDraftRoundsItemCommentsItem: Codable, Hashable, Sendable {
 public struct CreatorDraftChecksItem: Codable, Hashable, Sendable {
   public var rule: String
   public var ok: Bool
+  /// One of: `mention`, `spoken`, `hashtag`, `disclosure`, `claim`, `length`, `frame`.
+  public var kind: String?
+  /// The mention, hashtag, disclosure or claim the rule is about
+  public var value: String?
+  /// Whether it is written in the caption or hashtags
+  public var caption: Bool?
+  /// Whether it is said in the video; null when the video could not be heard (the draft is not a video file, or
+  /// it has no sound)
+  public var transcript: Bool?
+  /// Where in the video it is said
+  public var atSeconds: Double?
 
-  public init(rule: String, ok: Bool) {
+  public init(rule: String, ok: Bool, kind: String? = nil, value: String? = nil, caption: Bool? = nil, transcript: Bool? = nil, atSeconds: Double? = nil) {
     self.rule = rule
     self.ok = ok
+    self.kind = kind
+    self.value = value
+    self.caption = caption
+    self.transcript = transcript
+    self.atSeconds = atSeconds
+  }
+}
+
+public struct CreatorDraftTranscript: Codable, Hashable, Sendable {
+  public var language: String
+  public var text: String
+  public var segments: [CreatorDraftTranscriptSegmentsItem]
+
+  public init(language: String, text: String, segments: [CreatorDraftTranscriptSegmentsItem]) {
+    self.language = language
+    self.text = text
+    self.segments = segments
+  }
+}
+
+public struct CreatorDraftTranscriptSegmentsItem: Codable, Hashable, Sendable {
+  public var start: Double
+  public var end: Double
+  public var text: String
+
+  public init(start: Double, end: Double, text: String) {
+    self.start = start
+    self.end = end
+    self.text = text
   }
 }
 
 public struct CreatorDraftPostMatch: Codable, Hashable, Sendable {
   public var checkedAt: Date
-  public var ok: Bool
+  /// False when a check failed, true when every check that ran passed, null when none could run
+  public var ok: Bool?
   public var problems: [String]
-  /// The video itself, where the platform publishes pictures of it (YouTube): `match` when those pictures are
-  /// moments of the approved draft, `differ` when they are not (a problem), `unread` when the draft is a link to
-  /// a page and not a video file; absent where the platform gives no pictures One of: `match`, `differ`,
-  /// `unread`.
+  /// The `video` check in one word; `unread`: the draft is a link to a page and not a video file One of: `match`,
+  /// `differ`, `unread`.
   public var frames: String?
+  /// Each comparison. `ok: null` with a `reason` means it could not run (`platform_does_not_expose_text`,
+  /// `platform_does_not_expose_length`, `platform_does_not_expose_media`, `draft_is_not_a_video_file`,
+  /// `draft_does_not_state_its_length`, `could_not_be_heard`, `no_speech`): never a pass. `video`: `stills_phash`
+  /// compares the pictures a platform publishes of the video (YouTube) with the draft's frames, `frame_phash` the
+  /// posted file itself (sandbox `videoUrl`). `audio`: `transcript` compares what is said, where the posted file
+  /// can be heard
+  public var checks: CreatorDraftPostMatchChecks?
 
-  public init(checkedAt: Date, ok: Bool, problems: [String], frames: String? = nil) {
+  public init(checkedAt: Date, ok: Bool? = nil, problems: [String], frames: String? = nil, checks: CreatorDraftPostMatchChecks? = nil) {
     self.checkedAt = checkedAt
     self.ok = ok
     self.problems = problems
     self.frames = frames
+    self.checks = checks
+  }
+}
+
+/// Each comparison. `ok: null` with a `reason` means it could not run (`platform_does_not_expose_text`,
+/// `platform_does_not_expose_length`, `platform_does_not_expose_media`, `draft_is_not_a_video_file`,
+/// `draft_does_not_state_its_length`, `could_not_be_heard`, `no_speech`): never a pass. `video`: `stills_phash`
+/// compares the pictures a platform publishes of the video (YouTube) with the draft's frames, `frame_phash` the
+/// posted file itself (sandbox `videoUrl`). `audio`: `transcript` compares what is said, where the posted file
+/// can be heard
+public struct CreatorDraftPostMatchChecks: Codable, Hashable, Sendable {
+  public var hashtags: CreatorDraftPostMatchChecksHashtags
+  public var length: CreatorDraftPostMatchChecksLength
+  public var video: CreatorDraftPostMatchChecksVideo
+  public var audio: CreatorDraftPostMatchChecksAudio
+
+  public init(hashtags: CreatorDraftPostMatchChecksHashtags, length: CreatorDraftPostMatchChecksLength, video: CreatorDraftPostMatchChecksVideo, audio: CreatorDraftPostMatchChecksAudio) {
+    self.hashtags = hashtags
+    self.length = length
+    self.video = video
+    self.audio = audio
+  }
+}
+
+public struct CreatorDraftPostMatchChecksHashtags: Codable, Hashable, Sendable {
+  public var ok: Bool?
+  public var reason: String?
+  public var similarity: Double?
+  public var method: String?
+  public var threshold: Double?
+  public var draftSeconds: Double?
+  public var postSeconds: Double?
+
+  public init(ok: Bool? = nil, reason: String? = nil, similarity: Double? = nil, method: String? = nil, threshold: Double? = nil, draftSeconds: Double? = nil, postSeconds: Double? = nil) {
+    self.ok = ok
+    self.reason = reason
+    self.similarity = similarity
+    self.method = method
+    self.threshold = threshold
+    self.draftSeconds = draftSeconds
+    self.postSeconds = postSeconds
+  }
+}
+
+public struct CreatorDraftPostMatchChecksLength: Codable, Hashable, Sendable {
+  public var ok: Bool?
+  public var reason: String?
+  public var similarity: Double?
+  public var method: String?
+  public var threshold: Double?
+  public var draftSeconds: Double?
+  public var postSeconds: Double?
+
+  public init(ok: Bool? = nil, reason: String? = nil, similarity: Double? = nil, method: String? = nil, threshold: Double? = nil, draftSeconds: Double? = nil, postSeconds: Double? = nil) {
+    self.ok = ok
+    self.reason = reason
+    self.similarity = similarity
+    self.method = method
+    self.threshold = threshold
+    self.draftSeconds = draftSeconds
+    self.postSeconds = postSeconds
+  }
+}
+
+public struct CreatorDraftPostMatchChecksVideo: Codable, Hashable, Sendable {
+  public var ok: Bool?
+  public var reason: String?
+  public var similarity: Double?
+  public var method: String?
+  public var threshold: Double?
+  public var draftSeconds: Double?
+  public var postSeconds: Double?
+
+  public init(ok: Bool? = nil, reason: String? = nil, similarity: Double? = nil, method: String? = nil, threshold: Double? = nil, draftSeconds: Double? = nil, postSeconds: Double? = nil) {
+    self.ok = ok
+    self.reason = reason
+    self.similarity = similarity
+    self.method = method
+    self.threshold = threshold
+    self.draftSeconds = draftSeconds
+    self.postSeconds = postSeconds
+  }
+}
+
+public struct CreatorDraftPostMatchChecksAudio: Codable, Hashable, Sendable {
+  public var ok: Bool?
+  public var reason: String?
+  public var similarity: Double?
+  public var method: String?
+  public var threshold: Double?
+  public var draftSeconds: Double?
+  public var postSeconds: Double?
+
+  public init(ok: Bool? = nil, reason: String? = nil, similarity: Double? = nil, method: String? = nil, threshold: Double? = nil, draftSeconds: Double? = nil, postSeconds: Double? = nil) {
+    self.ok = ok
+    self.reason = reason
+    self.similarity = similarity
+    self.method = method
+    self.threshold = threshold
+    self.draftSeconds = draftSeconds
+    self.postSeconds = postSeconds
   }
 }
 
@@ -3917,9 +5561,16 @@ public struct CreatorPublication: Codable, Hashable, Sendable {
   public var angle: String?
   public var adCode: String?
   public var adCodeAt: Date?
+  public var adCodeExpiresAt: Date?
+  public var adCodeUsedAt: Date?
+  public var adCodeRemindedAt: Date?
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// Set when this is the same video as an earlier publication: it then waits for the brand's review and earns
   /// nothing meanwhile
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
   public var campaignName: String
   public var currency: String
   /// What the business may do with the clip beyond the creator's own post (the campaign's `config.rights`); null
@@ -3928,7 +5579,7 @@ public struct CreatorPublication: Codable, Hashable, Sendable {
   /// View counts over time, oldest first
   public var history: [CreatorPublicationHistoryItem]
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil, campaignName: String, currency: String, rights: CreatorPublicationRights? = nil, history: [CreatorPublicationHistoryItem]) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil, campaignName: String, currency: String, rights: CreatorPublicationRights? = nil, history: [CreatorPublicationHistoryItem]) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -3950,7 +5601,14 @@ public struct CreatorPublication: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
     self.campaignName = campaignName
     self.currency = currency
     self.rights = rights
@@ -4695,6 +6353,8 @@ public struct PublicCampaign: Codable, Hashable, Sendable {
   public var startsAt: Date?
   public var endsAt: Date?
   public var orgName: String
+  /// Whether the organization behind the campaign is verified
+  public var orgVerified: Bool
   public var brand: PublicCampaignBrand?
   public var headline: JSONValue
   /// Clipping: the brief's length guidance. Ambassador: the product promoted
@@ -4707,10 +6367,22 @@ public struct PublicCampaign: Codable, Hashable, Sendable {
   public var eligibility: PublicCampaignEligibility
   /// What a creator earns. Program credentials and link templates are never included
   public var terms: JSONValue
+  /// A change of terms that creators were given notice of: `terms` still shows what is in force, this what
+  /// changes and when. Clips submitted before `effectiveAt` keep the current terms
+  public var upcomingTerms: PublicCampaignUpcomingTerms?
   /// Cover, gallery, highlights, FAQ, application questions and perks
   public var presentation: PublicCampaignPresentation
+  /// Counts the business chose to show (`presentation.liveStats`): accepted creators, verified clips, cents paid
+  /// out to creators. Each null when switched off or still zero
+  public var stats: PublicCampaignStats?
+  /// The translation applied to `name`, `description`, `presentation.highlights` and `presentation.faq` (see the
+  /// `locale` query parameter); null: as the business first wrote them
+  public var locale: String?
+  /// The campaign's most viewed verified clips, only of creators who agreed to have their work shown; each with
+  /// the range of what it earned. Empty when the listing hides its `clips` section
+  public var exampleClips: [PublicCampaignExampleClipsItem]?
 
-  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, brand: PublicCampaignBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, currency: String, company: PublicCampaignCompany, brief: PublicCampaignBrief? = nil, eligibility: PublicCampaignEligibility, terms: JSONValue, presentation: PublicCampaignPresentation) {
+  public init(id: String, name: String, description: String? = nil, type: String, status: String, accessMode: String, platforms: [String], industry: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, orgName: String, orgVerified: Bool, brand: PublicCampaignBrand? = nil, headline: JSONValue, summary: String? = nil, coverUrl: String? = nil, currency: String, company: PublicCampaignCompany, brief: PublicCampaignBrief? = nil, eligibility: PublicCampaignEligibility, terms: JSONValue, upcomingTerms: PublicCampaignUpcomingTerms? = nil, presentation: PublicCampaignPresentation, stats: PublicCampaignStats? = nil, locale: String? = nil, exampleClips: [PublicCampaignExampleClipsItem]? = nil) {
     self.id = id
     self.name = name
     self.description = description
@@ -4722,6 +6394,7 @@ public struct PublicCampaign: Codable, Hashable, Sendable {
     self.startsAt = startsAt
     self.endsAt = endsAt
     self.orgName = orgName
+    self.orgVerified = orgVerified
     self.brand = brand
     self.headline = headline
     self.summary = summary
@@ -4731,7 +6404,11 @@ public struct PublicCampaign: Codable, Hashable, Sendable {
     self.brief = brief
     self.eligibility = eligibility
     self.terms = terms
+    self.upcomingTerms = upcomingTerms
     self.presentation = presentation
+    self.stats = stats
+    self.locale = locale
+    self.exampleClips = exampleClips
   }
 }
 
@@ -4751,11 +6428,30 @@ public struct PublicCampaignCompany: Codable, Hashable, Sendable {
   public var slug: String
   public var name: String
   public var verified: Bool
+  /// The company's brand guidelines (do's, don'ts, approved and banned claims) every brief is read with; null
+  /// when it wrote none Brand guidelines, shown on the company page and linked from every campaign's brief
+  public var guidelines: PublicCampaignCompanyGuidelines?
 
-  public init(slug: String, name: String, verified: Bool) {
+  public init(slug: String, name: String, verified: Bool, guidelines: PublicCampaignCompanyGuidelines? = nil) {
     self.slug = slug
     self.name = name
     self.verified = verified
+    self.guidelines = guidelines
+  }
+}
+
+/// Brand guidelines, shown on the company page and linked from every campaign's brief
+public struct PublicCampaignCompanyGuidelines: Codable, Hashable, Sendable {
+  public var dos: [String]
+  public var donts: [String]
+  public var approvedClaims: [String]
+  public var bannedClaims: [String]
+
+  public init(dos: [String], donts: [String], approvedClaims: [String], bannedClaims: [String]) {
+    self.dos = dos
+    self.donts = donts
+    self.approvedClaims = approvedClaims
+    self.bannedClaims = bannedClaims
   }
 }
 
@@ -4766,12 +6462,15 @@ public struct PublicCampaignBrief: Codable, Hashable, Sendable {
   public var messaging: String?
   /// Accounts or names every publication must mention
   public var requiredMentions: [String]
+  /// Names that must be said out loud in the video, checked against what is heard in a draft
+  public var spokenMentions: [String]
   /// Hashtags every publication must carry
   public var hashtags: [String]
   /// Things creators must not say
   public var prohibitedClaims: [String]
-  /// Content angles creators can pick from, like "before and after" or "day in the life"
-  public var angles: [String]
+  /// Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples
+  /// and optionally its own rate. A plain string is an angle of that name and nothing more
+  public var angles: [JSONValue]
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
   /// Shortest clip accepted, in seconds; drafts are checked against it
@@ -4791,10 +6490,11 @@ public struct PublicCampaignBrief: Codable, Hashable, Sendable {
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]
 
-  public init(objective: String, messaging: String? = nil, requiredMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [String], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
+  public init(objective: String, messaging: String? = nil, requiredMentions: [String], spokenMentions: [String], hashtags: [String], prohibitedClaims: [String], angles: [JSONValue], lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String], disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
+    self.spokenMentions = spokenMentions
     self.hashtags = hashtags
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
@@ -4827,22 +6527,97 @@ public struct PublicCampaignEligibility: Codable, Hashable, Sendable {
   }
 }
 
+public struct PublicCampaignUpcomingTerms: Codable, Hashable, Sendable {
+  public var effectiveAt: Date
+  public var changes: [String: PublicCampaignUpcomingTermsChangesValue]
+
+  public init(effectiveAt: Date, changes: [String: PublicCampaignUpcomingTermsChangesValue]) {
+    self.effectiveAt = effectiveAt
+    self.changes = changes
+  }
+}
+
+public struct PublicCampaignUpcomingTermsChangesValue: Codable, Hashable, Sendable {
+  public var from: JSONValue
+  public var to: JSONValue
+
+  public init(from: JSONValue, to: JSONValue) {
+    self.from = from
+    self.to = to
+  }
+}
+
 /// Cover, gallery, highlights, FAQ, application questions and perks
 public struct PublicCampaignPresentation: Codable, Hashable, Sendable {
+  public var sections: PublicCampaignPresentationSections
+  /// The language the listing's own text is written in
+  public var language: String
+  /// The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`,
+  /// `faq`, written by the business. The public listing picks one from the visitor's browser languages, the
+  /// creator workspace from the creator's languages; nothing is translated by machine
+  public var translations: [String: PublicCampaignPresentationTranslationsValue]
   public var coverUrl: String?
-  public var gallery: [String]
+  /// Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host
+  /// or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+  public var gallery: [JSONValue]
+  /// Counts the listing shows, computed from records: creators (accepted creators), clips (verified
+  /// publications), paid (paid out to creators). Each appears once it is above zero
+  public var liveStats: [String]
   public var highlights: [String]
   public var faq: [PublicCampaignPresentationFaqItem]
   public var questions: [PublicCampaignPresentationQuestionsItem]
   public var perks: [String]
 
-  public init(coverUrl: String? = nil, gallery: [String], highlights: [String], faq: [PublicCampaignPresentationFaqItem], questions: [PublicCampaignPresentationQuestionsItem], perks: [String]) {
+  public init(sections: PublicCampaignPresentationSections, language: String, translations: [String: PublicCampaignPresentationTranslationsValue], coverUrl: String? = nil, gallery: [JSONValue], liveStats: [String], highlights: [String], faq: [PublicCampaignPresentationFaqItem], questions: [PublicCampaignPresentationQuestionsItem], perks: [String]) {
+    self.sections = sections
+    self.language = language
+    self.translations = translations
     self.coverUrl = coverUrl
     self.gallery = gallery
+    self.liveStats = liveStats
     self.highlights = highlights
     self.faq = faq
     self.questions = questions
     self.perks = perks
+  }
+}
+
+public struct PublicCampaignPresentationSections: Codable, Hashable, Sendable {
+  /// Sections in the order the listing shows them; ones left out follow in the usual order
+  public var order: [String]
+  /// Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips,
+  /// the campaign's most viewed verified clips of creators who agreed to be shown
+  public var hidden: [String]
+
+  public init(order: [String], hidden: [String]) {
+    self.order = order
+    self.hidden = hidden
+  }
+}
+
+public struct PublicCampaignPresentationTranslationsValue: Codable, Hashable, Sendable {
+  /// The listing's title, in place of the campaign name
+  public var headline: String?
+  /// In place of the campaign description
+  public var summary: String?
+  public var highlights: [String]?
+  public var faq: [PublicCampaignPresentationTranslationsValueFaqItem]?
+
+  public init(headline: String? = nil, summary: String? = nil, highlights: [String]? = nil, faq: [PublicCampaignPresentationTranslationsValueFaqItem]? = nil) {
+    self.headline = headline
+    self.summary = summary
+    self.highlights = highlights
+    self.faq = faq
+  }
+}
+
+public struct PublicCampaignPresentationTranslationsValueFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
   }
 }
 
@@ -4873,6 +6648,52 @@ public struct PublicCampaignPresentationQuestionsItem: Codable, Hashable, Sendab
   }
 }
 
+/// Counts the business chose to show (`presentation.liveStats`): accepted creators, verified clips, cents paid
+/// out to creators. Each null when switched off or still zero
+public struct PublicCampaignStats: Codable, Hashable, Sendable {
+  public var creators: Int?
+  public var clips: Int?
+  /// Integer cents
+  public var paidCents: Int?
+
+  public init(creators: Int? = nil, clips: Int? = nil, paidCents: Int? = nil) {
+    self.creators = creators
+    self.clips = clips
+    self.paidCents = paidCents
+  }
+}
+
+public struct PublicCampaignExampleClipsItem: Codable, Hashable, Sendable {
+  public var url: String
+  public var platform: String
+  public var views: Int
+  public var creator: PublicCampaignExampleClipsItemCreator
+  public var earnings: EarningsBand?
+  public var currency: String
+
+  public init(url: String, platform: String, views: Int, creator: PublicCampaignExampleClipsItemCreator, earnings: EarningsBand? = nil, currency: String) {
+    self.url = url
+    self.platform = platform
+    self.views = views
+    self.creator = creator
+    self.earnings = earnings
+    self.currency = currency
+  }
+}
+
+public struct PublicCampaignExampleClipsItemCreator: Codable, Hashable, Sendable {
+  public var displayName: String
+  /// Null when the creator is not in the public directory
+  public var username: String?
+  public var avatarUrl: String?
+
+  public init(displayName: String, username: String? = nil, avatarUrl: String? = nil) {
+    self.displayName = displayName
+    self.username = username
+    self.avatarUrl = avatarUrl
+  }
+}
+
 public struct PublicCompany: Codable, Hashable, Sendable {
   public var id: String
   public var slug: String
@@ -4888,13 +6709,24 @@ public struct PublicCompany: Codable, Hashable, Sendable {
   public var website: String?
   public var accentColor: String?
   public var socialLinks: [PublicCompanySocialLinksItem]
+  /// The first of featuredCampaigns
   public var featuredCampaign: PublicCampaignCard?
+  /// Campaigns the company pins to the top, in its order, while they are listed
+  public var featuredCampaigns: [PublicCampaignCard]
+  /// The page's sections in the company's order, hidden ones left out
+  public var sections: [String]
+  /// The company's own words and media; a hidden section's content is empty
+  public var page: PublicCompanyPage
+  /// Creators with the most verified views in the company's campaigns who agreed to have their work shown
+  /// (`showcaseClips` on their profile). Empty when the page hides the section
+  public var topCreators: [PublicCompanyTopCreatorsItem]
+  public var trust: CompanyTrust
   public var reviews: [PublicReview]
   public var brands: [PublicCompanyBrandsItem]
   /// The company's open campaigns, one page of them
   public var campaigns: PublicCompanyCampaigns
 
-  public init(id: String, slug: String, name: String, industry: String? = nil, country: String? = nil, logoUrl: String? = nil, verified: Bool, coverUrl: String? = nil, tagline: String? = nil, rating: CreatorRating? = nil, description: String? = nil, website: String? = nil, accentColor: String? = nil, socialLinks: [PublicCompanySocialLinksItem], featuredCampaign: PublicCampaignCard? = nil, reviews: [PublicReview], brands: [PublicCompanyBrandsItem], campaigns: PublicCompanyCampaigns) {
+  public init(id: String, slug: String, name: String, industry: String? = nil, country: String? = nil, logoUrl: String? = nil, verified: Bool, coverUrl: String? = nil, tagline: String? = nil, rating: CreatorRating? = nil, description: String? = nil, website: String? = nil, accentColor: String? = nil, socialLinks: [PublicCompanySocialLinksItem], featuredCampaign: PublicCampaignCard? = nil, featuredCampaigns: [PublicCampaignCard], sections: [String], page: PublicCompanyPage, topCreators: [PublicCompanyTopCreatorsItem], trust: CompanyTrust, reviews: [PublicReview], brands: [PublicCompanyBrandsItem], campaigns: PublicCompanyCampaigns) {
     self.id = id
     self.slug = slug
     self.name = name
@@ -4910,6 +6742,11 @@ public struct PublicCompany: Codable, Hashable, Sendable {
     self.accentColor = accentColor
     self.socialLinks = socialLinks
     self.featuredCampaign = featuredCampaign
+    self.featuredCampaigns = featuredCampaigns
+    self.sections = sections
+    self.page = page
+    self.topCreators = topCreators
+    self.trust = trust
     self.reviews = reviews
     self.brands = brands
     self.campaigns = campaigns
@@ -4923,6 +6760,246 @@ public struct PublicCompanySocialLinksItem: Codable, Hashable, Sendable {
   public init(label: String, url: String) {
     self.label = label
     self.url = url
+  }
+}
+
+/// The company's own words and media; a hidden section's content is empty
+public struct PublicCompanyPage: Codable, Hashable, Sendable {
+  /// Plain text. A blank line starts a paragraph; a line starting with `## ` is a heading
+  public var about: String?
+  /// Why creators work with the company: none, or 3 to 6 cards
+  public var values: [PublicCompanyPageValuesItem]
+  public var faq: [PublicCompanyPageFaqItem]
+  public var gallery: [PublicCompanyPageGalleryItem]
+  /// "As seen on": where the company was written about
+  public var press: [PublicCompanyPagePressItem]
+  public var contact: [PublicCompanyPageContactItem]
+  /// Brand guidelines, shown on the company page and linked from every campaign's brief
+  public var guidelines: PublicCompanyPageGuidelines
+  /// A video in place of the cover: an uploaded MP4 (assets.upload_url), or a YouTube or TikTok link
+  public var videoUrl: String?
+  /// With the accent colour, shades the band behind the page header
+  public var secondaryColor: String?
+  /// The logo shown to visitors whose device uses a dark theme
+  public var logoDarkUrl: String?
+  /// The point of the cover image that stays in view when it is cropped, in percent from the left and from the
+  /// top
+  public var coverFocus: PublicCompanyPageCoverFocus?
+  /// A cover cropped for phones, shown in place of the cover on screens narrower than 640 px
+  public var coverMobileUrl: String?
+  public var theme: PublicCompanyPageTheme
+  public var seo: PublicCompanyPageSeo
+
+  public init(about: String? = nil, values: [PublicCompanyPageValuesItem], faq: [PublicCompanyPageFaqItem], gallery: [PublicCompanyPageGalleryItem], press: [PublicCompanyPagePressItem], contact: [PublicCompanyPageContactItem], guidelines: PublicCompanyPageGuidelines, videoUrl: String? = nil, secondaryColor: String? = nil, logoDarkUrl: String? = nil, coverFocus: PublicCompanyPageCoverFocus? = nil, coverMobileUrl: String? = nil, theme: PublicCompanyPageTheme, seo: PublicCompanyPageSeo) {
+    self.about = about
+    self.values = values
+    self.faq = faq
+    self.gallery = gallery
+    self.press = press
+    self.contact = contact
+    self.guidelines = guidelines
+    self.videoUrl = videoUrl
+    self.secondaryColor = secondaryColor
+    self.logoDarkUrl = logoDarkUrl
+    self.coverFocus = coverFocus
+    self.coverMobileUrl = coverMobileUrl
+    self.theme = theme
+    self.seo = seo
+  }
+}
+
+public struct PublicCompanyPageValuesItem: Codable, Hashable, Sendable {
+  /// One of: `dollar`, `bolt`, `clock`, `shield`, `heart`, `star`, `users`, `chart`, `message`, `globe`.
+  public var icon: String
+  public var title: String
+  public var text: String
+
+  public init(icon: String, title: String, text: String) {
+    self.icon = icon
+    self.title = title
+    self.text = text
+  }
+}
+
+public struct PublicCompanyPageFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
+  }
+}
+
+public struct PublicCompanyPageGalleryItem: Codable, Hashable, Sendable {
+  /// One of: `image`, `video`.
+  public var type: String
+  /// An address you host, or the `url` assets.upload_url returned. A video: an uploaded file, or a YouTube or
+  /// TikTok link
+  public var url: String
+  public var caption: String?
+
+  public init(type: String, url: String, caption: String? = nil) {
+    self.type = type
+    self.url = url
+    self.caption = caption
+  }
+}
+
+public struct PublicCompanyPagePressItem: Codable, Hashable, Sendable {
+  public var name: String
+  public var url: String
+  public var logoUrl: String?
+
+  public init(name: String, url: String, logoUrl: String? = nil) {
+    self.name = name
+    self.url = url
+    self.logoUrl = logoUrl
+  }
+}
+
+public struct PublicCompanyPageContactItem: Codable, Hashable, Sendable {
+  /// Like Email or Discord
+  public var label: String
+  /// An email address or a link
+  public var value: JSONValue
+
+  public init(label: String, value: JSONValue) {
+    self.label = label
+    self.value = value
+  }
+}
+
+/// Brand guidelines, shown on the company page and linked from every campaign's brief
+public struct PublicCompanyPageGuidelines: Codable, Hashable, Sendable {
+  public var dos: [String]
+  public var donts: [String]
+  public var approvedClaims: [String]
+  public var bannedClaims: [String]
+
+  public init(dos: [String], donts: [String], approvedClaims: [String], bannedClaims: [String]) {
+    self.dos = dos
+    self.donts = donts
+    self.approvedClaims = approvedClaims
+    self.bannedClaims = bannedClaims
+  }
+}
+
+/// The point of the cover image that stays in view when it is cropped, in percent from the left and from the top
+public struct PublicCompanyPageCoverFocus: Codable, Hashable, Sendable {
+  public var x: Int
+  public var y: Int
+
+  public init(x: Int, y: Int) {
+    self.x = x
+    self.y = y
+  }
+}
+
+public struct PublicCompanyPageTheme: Codable, Hashable, Sendable {
+  /// Corners of the page's buttons: rounded, pill or square One of: `rounded`, `pill`, `square`.
+  public var buttons: String
+  /// How the page's headings are set in the one font the site ships: heavy (extra bold), medium (semibold) or
+  /// caps (capitals) One of: `heavy`, `medium`, `caps`.
+  public var headings: String
+
+  public init(buttons: String, headings: String) {
+    self.buttons = buttons
+    self.headings = headings
+  }
+}
+
+public struct PublicCompanyPageSeo: Codable, Hashable, Sendable {
+  public var title: String?
+  public var description: String?
+  /// The picture a shared link shows; the cover otherwise
+  public var imageUrl: String?
+  /// Asks search engines not to list the company page
+  public var noindex: Bool
+
+  public init(title: String? = nil, description: String? = nil, imageUrl: String? = nil, noindex: Bool) {
+    self.title = title
+    self.description = description
+    self.imageUrl = imageUrl
+    self.noindex = noindex
+  }
+}
+
+public struct PublicCompanyTopCreatorsItem: Codable, Hashable, Sendable {
+  public var displayName: String
+  /// Null when the creator is not in the public directory
+  public var username: String?
+  public var avatarUrl: String?
+  public var verifiedViews: Int
+  public var earnings: EarningsBand?
+  public var currency: String
+  /// Their most viewed verified clips for this company
+  public var clips: [PublicCompanyTopCreatorsItemClipsItem]
+
+  public init(displayName: String, username: String? = nil, avatarUrl: String? = nil, verifiedViews: Int, earnings: EarningsBand? = nil, currency: String, clips: [PublicCompanyTopCreatorsItemClipsItem]) {
+    self.displayName = displayName
+    self.username = username
+    self.avatarUrl = avatarUrl
+    self.verifiedViews = verifiedViews
+    self.earnings = earnings
+    self.currency = currency
+    self.clips = clips
+  }
+}
+
+public struct PublicCompanyTopCreatorsItemClipsItem: Codable, Hashable, Sendable {
+  public var url: String
+  public var platform: String
+  public var views: Int
+
+  public init(url: String, platform: String, views: Int) {
+    self.url = url
+    self.platform = platform
+    self.views = views
+  }
+}
+
+/// Computed by Click Ambassador from its own records, never typed by the company. A figure is null while the
+/// company hides it or there are too few records behind it
+public struct CompanyTrust: Codable, Hashable, Sendable {
+  /// Paid out to creators, net of fees
+  public var totalPaid: CompanyTrustTotalPaid?
+  public var clipsVerified: Int?
+  /// What the company's verified clips earned per 1,000 views, over all of them
+  public var averageCpm: CompanyTrustAverageCpm?
+  /// Median days from an earning being recorded to its payout completing
+  public var medianPayoutDays: Double?
+  /// Of drafts in campaigns that promise an answer within a time, the share a person answered within it
+  public var draftsAnsweredInSlaPercent: Int?
+
+  public init(totalPaid: CompanyTrustTotalPaid? = nil, clipsVerified: Int? = nil, averageCpm: CompanyTrustAverageCpm? = nil, medianPayoutDays: Double? = nil, draftsAnsweredInSlaPercent: Int? = nil) {
+    self.totalPaid = totalPaid
+    self.clipsVerified = clipsVerified
+    self.averageCpm = averageCpm
+    self.medianPayoutDays = medianPayoutDays
+    self.draftsAnsweredInSlaPercent = draftsAnsweredInSlaPercent
+  }
+}
+
+public struct CompanyTrustTotalPaid: Codable, Hashable, Sendable {
+  /// Integer cents
+  public var cents: Int
+  public var currency: String
+
+  public init(cents: Int, currency: String) {
+    self.cents = cents
+    self.currency = currency
+  }
+}
+
+public struct CompanyTrustAverageCpm: Codable, Hashable, Sendable {
+  /// Integer cents
+  public var cents: Int
+  public var currency: String
+
+  public init(cents: Int, currency: String) {
+    self.cents = cents
+    self.currency = currency
   }
 }
 
@@ -5128,13 +7205,16 @@ public struct PublicCreatorAudience: Codable, Hashable, Sendable {
   /// Present when the figures were read from that platform's own analytics of the creator's connected account;
   /// absent: stated by the creator Always `youtube`.
   public var verified: String?
+  /// With `verified`: the day (YYYY-MM-DD) the figures were read; they are read again every week
+  public var asOf: String?
   /// The largest age group One of: `13-17`, `18-24`, `25-34`, `35-44`, `45+`.
   public var ageGroup: String?
   public var femalePercent: Int?
 
-  public init(countries: [String: Int]? = nil, verified: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
+  public init(countries: [String: Int]? = nil, verified: String? = nil, asOf: String? = nil, ageGroup: String? = nil, femalePercent: Int? = nil) {
     self.countries = countries
     self.verified = verified
+    self.asOf = asOf
     self.ageGroup = ageGroup
     self.femalePercent = femalePercent
   }
@@ -5411,8 +7491,11 @@ public struct CampaignsCreateParamsEligibility: Codable, Hashable, Sendable {
   public var requireApproval: Bool?
   /// Application campaigns: accept eligible applicants without review
   public var autoApprove: Bool?
+  /// The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is
+  /// full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit
+  public var maxActiveCreators: Int?
 
-  public init(countries: [String]? = nil, platforms: [String]? = nil, minFollowers: Int? = nil, categories: [String]? = nil, requireVerifiedAccount: Bool? = nil, requireApproval: Bool? = nil, autoApprove: Bool? = nil) {
+  public init(countries: [String]? = nil, platforms: [String]? = nil, minFollowers: Int? = nil, categories: [String]? = nil, requireVerifiedAccount: Bool? = nil, requireApproval: Bool? = nil, autoApprove: Bool? = nil, maxActiveCreators: Int? = nil) {
     self.countries = countries
     self.platforms = platforms
     self.minFollowers = minFollowers
@@ -5420,6 +7503,7 @@ public struct CampaignsCreateParamsEligibility: Codable, Hashable, Sendable {
     self.requireVerifiedAccount = requireVerifiedAccount
     self.requireApproval = requireApproval
     self.autoApprove = autoApprove
+    self.maxActiveCreators = maxActiveCreators
   }
 }
 
@@ -5431,12 +7515,15 @@ public struct CampaignsCreateParamsBrief: Codable, Hashable, Sendable {
   public var messaging: String?
   /// Accounts or names every publication must mention
   public var requiredMentions: [String]?
+  /// Names that must be said out loud in the video, checked against what is heard in a draft
+  public var spokenMentions: [String]?
   /// Hashtags every publication must carry
   public var hashtags: [String]?
   /// Things creators must not say
   public var prohibitedClaims: [String]?
-  /// Content angles creators can pick from, like "before and after" or "day in the life"
-  public var angles: [String]?
+  /// Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples
+  /// and optionally its own rate. A plain string is an angle of that name and nothing more
+  public var angles: [JSONValue]?
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
   /// Shortest clip accepted, in seconds; drafts are checked against it
@@ -5456,10 +7543,11 @@ public struct CampaignsCreateParamsBrief: Codable, Hashable, Sendable {
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]?
 
-  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [String]? = nil, lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
+  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, spokenMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [JSONValue]? = nil, lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
+    self.spokenMentions = spokenMentions
     self.hashtags = hashtags
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
@@ -5568,8 +7656,11 @@ public struct CampaignsUpdateParamsEligibility: Codable, Hashable, Sendable {
   public var requireApproval: Bool?
   /// Application campaigns: accept eligible applicants without review
   public var autoApprove: Bool?
+  /// The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is
+  /// full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit
+  public var maxActiveCreators: Int?
 
-  public init(countries: [String]? = nil, platforms: [String]? = nil, minFollowers: Int? = nil, categories: [String]? = nil, requireVerifiedAccount: Bool? = nil, requireApproval: Bool? = nil, autoApprove: Bool? = nil) {
+  public init(countries: [String]? = nil, platforms: [String]? = nil, minFollowers: Int? = nil, categories: [String]? = nil, requireVerifiedAccount: Bool? = nil, requireApproval: Bool? = nil, autoApprove: Bool? = nil, maxActiveCreators: Int? = nil) {
     self.countries = countries
     self.platforms = platforms
     self.minFollowers = minFollowers
@@ -5577,6 +7668,7 @@ public struct CampaignsUpdateParamsEligibility: Codable, Hashable, Sendable {
     self.requireVerifiedAccount = requireVerifiedAccount
     self.requireApproval = requireApproval
     self.autoApprove = autoApprove
+    self.maxActiveCreators = maxActiveCreators
   }
 }
 
@@ -5588,12 +7680,15 @@ public struct CampaignsUpdateParamsBrief: Codable, Hashable, Sendable {
   public var messaging: String?
   /// Accounts or names every publication must mention
   public var requiredMentions: [String]?
+  /// Names that must be said out loud in the video, checked against what is heard in a draft
+  public var spokenMentions: [String]?
   /// Hashtags every publication must carry
   public var hashtags: [String]?
   /// Things creators must not say
   public var prohibitedClaims: [String]?
-  /// Content angles creators can pick from, like "before and after" or "day in the life"
-  public var angles: [String]?
+  /// Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples
+  /// and optionally its own rate. A plain string is an angle of that name and nothing more
+  public var angles: [JSONValue]?
   /// How long a clip should be, like 15 to 45 seconds
   public var lengthGuidance: String?
   /// Shortest clip accepted, in seconds; drafts are checked against it
@@ -5613,10 +7708,11 @@ public struct CampaignsUpdateParamsBrief: Codable, Hashable, Sendable {
   /// Links to content that shows the style wanted
   public var exampleUrls: [String]?
 
-  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [String]? = nil, lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
+  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, spokenMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [JSONValue]? = nil, lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
     self.objective = objective
     self.messaging = messaging
     self.requiredMentions = requiredMentions
+    self.spokenMentions = spokenMentions
     self.hashtags = hashtags
     self.prohibitedClaims = prohibitedClaims
     self.angles = angles
@@ -5632,23 +7728,820 @@ public struct CampaignsUpdateParamsBrief: Codable, Hashable, Sendable {
   }
 }
 
-public struct CampaignsListingUpdateParams: Codable, Hashable, Sendable {
+public struct CampaignsDiffParams: Codable, Hashable, Sendable {
+  public var name: String?
+  public var description: String?
+  public var brandId: String?
+  /// One of: `public`, `application`, `invite_only`.
+  public var accessMode: String?
+  public var startsAt: Date?
+  public var endsAt: Date?
+  public var platforms: [String]?
+  /// A category slug from public.categories.list, like `ecommerce`; other text is kept as written
+  public var industry: String?
+  /// Who may join. Every field is optional; an empty object lets anyone in
+  public var eligibility: CampaignsDiffParamsEligibility?
+  /// Pay rules, by campaign type. Clipping: `cpmCents` is required to publish. Ambassador: `destinationUrl`,
+  /// `conversionEvent`, `model` and `product.name` are; its `program` is set with campaigns.program.connect, not
+  /// here. Amounts are integer cents, rates basis points (2000 = 20%) A clipping campaign: paid per 1,000
+  /// verified views An ambassador campaign: paid per referred conversion
+  public var config: JSONValue?
+  /// The creative brief creators work from. Publishing needs `objective`
+  public var brief: CampaignsDiffParamsBrief?
+  public var currency: String?
+  /// Integer cents
+  public var budgetCents: Int?
+  /// The whole listing, as campaigns.listing.update takes it
+  public var listing: CampaignsDiffParamsListing?
+
+  public init(name: String? = nil, description: String? = nil, brandId: String? = nil, accessMode: String? = nil, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String]? = nil, industry: String? = nil, eligibility: CampaignsDiffParamsEligibility? = nil, config: JSONValue? = nil, brief: CampaignsDiffParamsBrief? = nil, currency: String? = nil, budgetCents: Int? = nil, listing: CampaignsDiffParamsListing? = nil) {
+    self.name = name
+    self.description = description
+    self.brandId = brandId
+    self.accessMode = accessMode
+    self.startsAt = startsAt
+    self.endsAt = endsAt
+    self.platforms = platforms
+    self.industry = industry
+    self.eligibility = eligibility
+    self.config = config
+    self.brief = brief
+    self.currency = currency
+    self.budgetCents = budgetCents
+    self.listing = listing
+  }
+}
+
+/// Who may join. Every field is optional; an empty object lets anyone in
+public struct CampaignsDiffParamsEligibility: Codable, Hashable, Sendable {
+  /// ISO 3166-1 alpha-2 codes creators must be in; empty means worldwide
+  public var countries: [String]?
+  /// Platforms a creator needs a connected account on; empty means the campaign's platforms
+  public var platforms: [String]?
+  /// Followers needed on one connected account; 0, null or absent means no minimum
+  public var minFollowers: Int?
+  /// Category slugs from public.categories.list the creator must work in; empty means any
+  public var categories: [String]?
+  /// Only creators with a verified social account
+  public var requireVerifiedAccount: Bool?
+  /// Public campaigns: hold joiners until a member approves them
+  public var requireApproval: Bool?
+  /// Application campaigns: accept eligible applicants without review
+  public var autoApprove: Bool?
+  /// The most creators the campaign holds at once (accepted or suspended). A creator who would get in while it is
+  /// full is `waitlisted`, and the one waiting longest takes the next seat that frees; null or absent: no limit
+  public var maxActiveCreators: Int?
+
+  public init(countries: [String]? = nil, platforms: [String]? = nil, minFollowers: Int? = nil, categories: [String]? = nil, requireVerifiedAccount: Bool? = nil, requireApproval: Bool? = nil, autoApprove: Bool? = nil, maxActiveCreators: Int? = nil) {
+    self.countries = countries
+    self.platforms = platforms
+    self.minFollowers = minFollowers
+    self.categories = categories
+    self.requireVerifiedAccount = requireVerifiedAccount
+    self.requireApproval = requireApproval
+    self.autoApprove = autoApprove
+    self.maxActiveCreators = maxActiveCreators
+  }
+}
+
+/// The creative brief creators work from. Publishing needs `objective`
+public struct CampaignsDiffParamsBrief: Codable, Hashable, Sendable {
+  /// Required to publish. What the content should achieve
+  public var objective: String?
+  /// Key points to get across
+  public var messaging: String?
+  /// Accounts or names every publication must mention
+  public var requiredMentions: [String]?
+  /// Names that must be said out loud in the video, checked against what is heard in a draft
+  public var spokenMentions: [String]?
+  /// Hashtags every publication must carry
+  public var hashtags: [String]?
+  /// Things creators must not say
+  public var prohibitedClaims: [String]?
+  /// Content angles creators pick from when they send a draft or a clip, each with its own hooks, beats, examples
+  /// and optionally its own rate. A plain string is an angle of that name and nothing more
+  public var angles: [JSONValue]?
+  /// How long a clip should be, like 15 to 45 seconds
+  public var lengthGuidance: String?
+  /// Shortest clip accepted, in seconds; drafts are checked against it
+  public var minSeconds: Int?
+  /// Longest clip accepted, in seconds; drafts are checked against it
+  public var maxSeconds: Int?
+  /// The frame a clip must have; drafts are checked against it One of: `9:16`, `16:9`, `1:1`, `4:5`.
+  public var aspectRatio: String?
+  /// Captions, format, watermark and similar rules
+  public var editingRequirements: String?
+  /// A note per platform, keyed by platform name
+  public var platformNotes: [String: String]?
+  /// The ad disclosure creators must use, like #ad
+  public var disclosure: String?
+  /// How and when to post
+  public var publicationInstructions: String?
+  /// Links to content that shows the style wanted
+  public var exampleUrls: [String]?
+
+  public init(objective: String? = nil, messaging: String? = nil, requiredMentions: [String]? = nil, spokenMentions: [String]? = nil, hashtags: [String]? = nil, prohibitedClaims: [String]? = nil, angles: [JSONValue]? = nil, lengthGuidance: String? = nil, minSeconds: Int? = nil, maxSeconds: Int? = nil, aspectRatio: String? = nil, editingRequirements: String? = nil, platformNotes: [String: String]? = nil, disclosure: String? = nil, publicationInstructions: String? = nil, exampleUrls: [String]? = nil) {
+    self.objective = objective
+    self.messaging = messaging
+    self.requiredMentions = requiredMentions
+    self.spokenMentions = spokenMentions
+    self.hashtags = hashtags
+    self.prohibitedClaims = prohibitedClaims
+    self.angles = angles
+    self.lengthGuidance = lengthGuidance
+    self.minSeconds = minSeconds
+    self.maxSeconds = maxSeconds
+    self.aspectRatio = aspectRatio
+    self.editingRequirements = editingRequirements
+    self.platformNotes = platformNotes
+    self.disclosure = disclosure
+    self.publicationInstructions = publicationInstructions
+    self.exampleUrls = exampleUrls
+  }
+}
+
+/// The whole listing, as campaigns.listing.update takes it
+public struct CampaignsDiffParamsListing: Codable, Hashable, Sendable {
+  public var sections: CampaignsDiffParamsListingSections?
+  /// The language the listing's own text is written in
+  public var language: String?
+  /// The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`,
+  /// `faq`, written by the business. The public listing picks one from the visitor's browser languages, the
+  /// creator workspace from the creator's languages; nothing is translated by machine
+  public var translations: [String: CampaignsDiffParamsListingTranslationsValue]?
   public var coverUrl: String?
-  public var gallery: [String]?
+  /// Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host
+  /// or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+  public var gallery: [JSONValue]?
+  /// Counts the listing shows, computed from records: creators (accepted creators), clips (verified
+  /// publications), paid (paid out to creators). Each appears once it is above zero
+  public var liveStats: [String]?
+  public var highlights: [String]?
+  public var faq: [CampaignsDiffParamsListingFaqItem]?
+  public var questions: [CampaignsDiffParamsListingQuestionsItem]?
+  public var welcomeMessage: String?
+  public var perks: [String]?
+
+  public init(sections: CampaignsDiffParamsListingSections? = nil, language: String? = nil, translations: [String: CampaignsDiffParamsListingTranslationsValue]? = nil, coverUrl: String? = nil, gallery: [JSONValue]? = nil, liveStats: [String]? = nil, highlights: [String]? = nil, faq: [CampaignsDiffParamsListingFaqItem]? = nil, questions: [CampaignsDiffParamsListingQuestionsItem]? = nil, welcomeMessage: String? = nil, perks: [String]? = nil) {
+    self.sections = sections
+    self.language = language
+    self.translations = translations
+    self.coverUrl = coverUrl
+    self.gallery = gallery
+    self.liveStats = liveStats
+    self.highlights = highlights
+    self.faq = faq
+    self.questions = questions
+    self.welcomeMessage = welcomeMessage
+    self.perks = perks
+  }
+}
+
+public struct CampaignsDiffParamsListingSections: Codable, Hashable, Sendable {
+  /// Sections in the order the listing shows them; ones left out follow in the usual order
+  public var order: [String]?
+  /// Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips,
+  /// the campaign's most viewed verified clips of creators who agreed to be shown
+  public var hidden: [String]?
+
+  public init(order: [String]? = nil, hidden: [String]? = nil) {
+    self.order = order
+    self.hidden = hidden
+  }
+}
+
+public struct CampaignsDiffParamsListingTranslationsValue: Codable, Hashable, Sendable {
+  /// The listing's title, in place of the campaign name
+  public var headline: String?
+  /// In place of the campaign description
+  public var summary: String?
+  public var highlights: [String]?
+  public var faq: [CampaignsDiffParamsListingTranslationsValueFaqItem]?
+
+  public init(headline: String? = nil, summary: String? = nil, highlights: [String]? = nil, faq: [CampaignsDiffParamsListingTranslationsValueFaqItem]? = nil) {
+    self.headline = headline
+    self.summary = summary
+    self.highlights = highlights
+    self.faq = faq
+  }
+}
+
+public struct CampaignsDiffParamsListingTranslationsValueFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
+  }
+}
+
+public struct CampaignsDiffParamsListingFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
+  }
+}
+
+public struct CampaignsDiffParamsListingQuestionsItem: Codable, Hashable, Sendable {
+  public var id: String
+  public var label: String
+  /// One of: `short_text`, `long_text`, `single_choice`, `link`, `file`.
+  public var type: String
+  public var options: [String]?
+  public var required: Bool?
+
+  public init(id: String, label: String, type: String, options: [String]? = nil, required: Bool? = nil) {
+    self.id = id
+    self.label = label
+    self.type = type
+    self.options = options
+    self.required = required
+  }
+}
+
+public struct CampaignsTermsUpdateParams: Codable, Hashable, Sendable {
+  /// The terms to change
+  public var config: CampaignsTermsUpdateParamsConfig
+  /// For a cut: days until it applies; 7 when absent
+  public var noticeDays: Int?
+  /// For a cut: the moment it applies, instead of noticeDays; at least 3 days ahead
+  public var effectiveAt: Date?
+
+  public init(config: CampaignsTermsUpdateParamsConfig, noticeDays: Int? = nil, effectiveAt: Date? = nil) {
+    self.config = config
+    self.noticeDays = noticeDays
+    self.effectiveAt = effectiveAt
+  }
+}
+
+/// The terms to change
+public struct CampaignsTermsUpdateParamsConfig: Codable, Hashable, Sendable {
+  /// Required to publish. Cents paid per 1,000 verified views
+  public var cpmCents: Int?
+  /// A different base rate for a platform, like {"tiktok": 300}; platforms not listed pay cpmCents. Tiers still
+  /// apply above their view counts
+  public var cpmCentsByPlatform: [String: Int]?
+  /// A different base rate by the creator's country (the country on their profile, not where the viewers are:
+  /// platforms do not report that), like {"US": 500}. Wins over cpmCentsByPlatform
+  public var cpmCentsByCountry: [String: Int]?
+  /// Which country cpmCentsByCountry reads. `profile` (the default): the country on the creator's profile.
+  /// `audience`: the country most of the creator's viewers are in, where a connected account's own analytics say
+  /// so (audience `verified`); a creator without verified audience figures is paid the platform or base rate,
+  /// never a country rate on their own word One of: `profile`, `audience`.
+  public var countryRateBasis: String?
+  /// A different rate from a view count upward, ascending by fromViews
+  public var tiers: [CampaignsTermsUpdateParamsConfigTiersItem]?
+  /// A publication earns nothing below this many views
+  public var minQualifyingViews: Int?
+  /// Flat bonus in cents for each approved publication
+  public var publicationBonusCents: Int?
+  /// Creator-to-creator referral: paid from this campaign's budget to the creator whose invite link another
+  /// creator signed up through, when that invited creator gets a first clip verified here. Once per invited
+  /// creator, held like any earning. Absent: no such bonus
+  public var creatorReferralBonusCents: Int?
+  /// One-time bonuses when a publication reaches a view count, ascending by views
+  public var milestones: [CampaignsTermsUpdateParamsConfigMilestonesItem]?
+  /// The most one publication can earn, in cents
+  public var maxPayoutPerPublicationCents: Int?
+  /// The most one creator can earn in the campaign, in cents
+  public var maxPayoutPerCreatorCents: Int?
+  /// Views count for this many days after a clip is submitted; later views earn nothing. Absent: views count
+  /// while the campaign runs
+  public var viewWindowDays: Int?
+  /// A clip must stay online this many days after it is submitted; one taken down sooner loses what it earned.
+  /// Keep holdDays at least as long, so the earnings are still on hold then
+  public var keepUpDays: Int?
+  /// Who is handled how, as a waterfall of rules read top to bottom: by creator level, followers, country,
+  /// verified audience and its share in a country, verified views, completed campaigns, approval rate, rating,
+  /// platform or a creator's first clips, set whether they are let in, need drafts, have their views approved
+  /// before they earn, how long earnings are held, their rate and their cap. Example:
+  /// [{"when":{"maxLevel":"new"},"then":{"views":"review","autoViews":10000,"holdDays":14}},{"when":{"minLevel":"top"},"then":{"cpmPercent":150,"holdDays":0}}]
+  public var controls: [CampaignsTermsUpdateParamsConfigControlsItem]?
+  /// Time-boxed raises of the rate. Views a clip gains inside a window earn the extra percent of its base rate
+  /// (cpmCents, or its platform or country rate; tiers are not boosted), within maxPayoutPerPublicationCents.
+  /// Views are counted when a clip is read from its platform (about every 6 hours), so the window's views are the
+  /// growth from the last count before startsAt to the last count before endsAt; a clip first counted inside the
+  /// window has all its views so far counted. Adding a boost to a running campaign (campaigns.terms.update)
+  /// applies at once and tells the participants; keep past boosts in the list, removing one is a cut
+  public var boosts: [CampaignsTermsUpdateParamsConfigBoostsItem]?
+  /// Prize pools: when a calendar month (UTC) closes, or the campaign completes or is cancelled (then on the
+  /// views up to that moment), the `top` verified clips by views gained in that month share `amountCents`. Paid
+  /// once per pool and month, as held earnings like any other; when the budget cannot cover it, what is left of
+  /// the budget is paid. The unspent budget of a campaign that ended is refunded only after its last pools are
+  /// paid
+  public var pools: [CampaignsTermsUpdateParamsConfigPoolsItem]?
+  /// Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not
+  /// raised) rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up
+  /// to `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying
+  /// customers are counted from the program's recorded commissions on payments (refunded or voided ones do not
+  /// count). The higher rate applies to all of the creator's clips the next time their views are counted, to
+  /// views already counted too; what was already earned is never taken back when a customer is refunded
+  public var cpmBoost: CampaignsTermsUpdateParamsConfigCpmBoost?
+  /// When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across
+  /// all their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings
+  /// join their available balance
+  public var payout: CampaignsTermsUpdateParamsConfigPayout?
+
+  public init(cpmCents: Int? = nil, cpmCentsByPlatform: [String: Int]? = nil, cpmCentsByCountry: [String: Int]? = nil, countryRateBasis: String? = nil, tiers: [CampaignsTermsUpdateParamsConfigTiersItem]? = nil, minQualifyingViews: Int? = nil, publicationBonusCents: Int? = nil, creatorReferralBonusCents: Int? = nil, milestones: [CampaignsTermsUpdateParamsConfigMilestonesItem]? = nil, maxPayoutPerPublicationCents: Int? = nil, maxPayoutPerCreatorCents: Int? = nil, viewWindowDays: Int? = nil, keepUpDays: Int? = nil, controls: [CampaignsTermsUpdateParamsConfigControlsItem]? = nil, boosts: [CampaignsTermsUpdateParamsConfigBoostsItem]? = nil, pools: [CampaignsTermsUpdateParamsConfigPoolsItem]? = nil, cpmBoost: CampaignsTermsUpdateParamsConfigCpmBoost? = nil, payout: CampaignsTermsUpdateParamsConfigPayout? = nil) {
+    self.cpmCents = cpmCents
+    self.cpmCentsByPlatform = cpmCentsByPlatform
+    self.cpmCentsByCountry = cpmCentsByCountry
+    self.countryRateBasis = countryRateBasis
+    self.tiers = tiers
+    self.minQualifyingViews = minQualifyingViews
+    self.publicationBonusCents = publicationBonusCents
+    self.creatorReferralBonusCents = creatorReferralBonusCents
+    self.milestones = milestones
+    self.maxPayoutPerPublicationCents = maxPayoutPerPublicationCents
+    self.maxPayoutPerCreatorCents = maxPayoutPerCreatorCents
+    self.viewWindowDays = viewWindowDays
+    self.keepUpDays = keepUpDays
+    self.controls = controls
+    self.boosts = boosts
+    self.pools = pools
+    self.cpmBoost = cpmBoost
+    self.payout = payout
+  }
+}
+
+public struct CampaignsTermsUpdateParamsConfigTiersItem: Codable, Hashable, Sendable {
+  public var fromViews: Int
+  public var cpmCents: Int
+
+  public init(fromViews: Int, cpmCents: Int) {
+    self.fromViews = fromViews
+    self.cpmCents = cpmCents
+  }
+}
+
+public struct CampaignsTermsUpdateParamsConfigMilestonesItem: Codable, Hashable, Sendable {
+  public var views: Int
+  public var bonusCents: Int
+
+  public init(views: Int, bonusCents: Int) {
+    self.views = views
+    self.bonusCents = bonusCents
+  }
+}
+
+public struct CampaignsTermsUpdateParamsConfigControlsItem: Codable, Hashable, Sendable {
+  /// A label for your own reading
+  public var name: String?
+  /// Every condition given must hold; none given: everyone
+  public var when: CampaignsTermsUpdateParamsConfigControlsItemWhen?
+  /// What the rule sets. A setting left out is taken from the next rule that matches and has it
+  public var then: CampaignsTermsUpdateParamsConfigControlsItemThen
+
+  public init(name: String? = nil, when: CampaignsTermsUpdateParamsConfigControlsItemWhen? = nil, then: CampaignsTermsUpdateParamsConfigControlsItemThen) {
+    self.name = name
+    self.when = when
+    self.then = then
+  }
+}
+
+/// Every condition given must hold; none given: everyone
+public struct CampaignsTermsUpdateParamsConfigControlsItemWhen: Codable, Hashable, Sendable {
+  /// Creators at this level or above (new, rising, pro, top: computed by Click Ambassador from a creator's
+  /// record) One of: `new`, `rising`, `pro`, `top`.
+  public var minLevel: String?
+  /// Creators at this level or below One of: `new`, `rising`, `pro`, `top`.
+  public var maxLevel: String?
+  /// Followers of the creator's largest account (of the clip's account, for a clip)
+  public var minFollowers: Int?
+  public var maxFollowers: Int?
+  /// Whether the creator's audience figures were read from a platform's own analytics
+  public var verifiedAudience: Bool?
+  /// Creators whose profile country is one of these; a creator without a country never matches
+  public var countries: [String]?
+  /// Creators whose profile country is none of these, or who gave none:
+  /// [{when:{notCountries:["US","CA"]},then:{application:"reject"}}] refuses everyone outside the two
+  public var notCountries: [String]?
+  /// With minAudiencePercent: creators with at least that share of their audience in this country. Only verified
+  /// audience figures count; a creator without them never matches
+  public var audienceCountry: String?
+  /// The share for audienceCountry; 1 when absent
+  public var minAudiencePercent: Int?
+  /// Verified views of all the creator's approved publications on Click Ambassador
+  public var minVerifiedViews: Int?
+  /// Campaigns and orders the creator has completed
+  public var minCompleted: Int?
+  /// Percent of the creator's reviewed publications that were approved; a creator with none reviewed never
+  /// matches
+  public var minApprovalRate: Int?
+  /// The creator's average rating from businesses; a creator without ratings never matches
+  public var minRating: Double?
+  /// Clips on these platforms only; such a rule says nothing about applications
+  public var platforms: [String]?
+  /// Only the creator's first N clips in this campaign (a trial period); such a rule says nothing about
+  /// applications
+  public var firstClips: Int?
+
+  public init(minLevel: String? = nil, maxLevel: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedAudience: Bool? = nil, countries: [String]? = nil, notCountries: [String]? = nil, audienceCountry: String? = nil, minAudiencePercent: Int? = nil, minVerifiedViews: Int? = nil, minCompleted: Int? = nil, minApprovalRate: Int? = nil, minRating: Double? = nil, platforms: [String]? = nil, firstClips: Int? = nil) {
+    self.minLevel = minLevel
+    self.maxLevel = maxLevel
+    self.minFollowers = minFollowers
+    self.maxFollowers = maxFollowers
+    self.verifiedAudience = verifiedAudience
+    self.countries = countries
+    self.notCountries = notCountries
+    self.audienceCountry = audienceCountry
+    self.minAudiencePercent = minAudiencePercent
+    self.minVerifiedViews = minVerifiedViews
+    self.minCompleted = minCompleted
+    self.minApprovalRate = minApprovalRate
+    self.minRating = minRating
+    self.platforms = platforms
+    self.firstClips = firstClips
+  }
+}
+
+/// What the rule sets. A setting left out is taken from the next rule that matches and has it
+public struct CampaignsTermsUpdateParamsConfigControlsItemThen: Codable, Hashable, Sendable {
+  /// What happens when such a creator joins or applies: in at once, held for a member to decide, or refused One
+  /// of: `approve`, `review`, `reject`.
+  public var application: String?
+  /// Whether each of their clips needs an approved draft first, whatever `approval.content` says One of:
+  /// `required`, `not_required`.
+  public var drafts: String?
+  /// `auto`: views earn as the platform reports them. `review`: a clip's views earn only once a member has
+  /// approved them (publications.views.approve) One of: `auto`, `review`.
+  public var views: String?
+  /// With `views: review`: this many views of a clip earn without approval; only what is beyond waits
+  public var autoViews: Int?
+  /// Days their earnings wait before payout, instead of the campaign's holdDays
+  public var holdDays: Int?
+  /// Their base rate as a percent of the campaign's: 150 pays one and a half times cpmCents
+  public var cpmPercent: Int?
+  /// The most they can earn in the campaign, instead of the campaign's cap
+  public var maxPayoutPerCreatorCents: Int?
+  /// The most clips they may submit in one UTC day, instead of the campaign's maxClipsPerDay
+  public var maxClipsPerDay: Int?
+
+  public init(application: String? = nil, drafts: String? = nil, views: String? = nil, autoViews: Int? = nil, holdDays: Int? = nil, cpmPercent: Int? = nil, maxPayoutPerCreatorCents: Int? = nil, maxClipsPerDay: Int? = nil) {
+    self.application = application
+    self.drafts = drafts
+    self.views = views
+    self.autoViews = autoViews
+    self.holdDays = holdDays
+    self.cpmPercent = cpmPercent
+    self.maxPayoutPerCreatorCents = maxPayoutPerCreatorCents
+    self.maxClipsPerDay = maxClipsPerDay
+  }
+}
+
+public struct CampaignsTermsUpdateParamsConfigBoostsItem: Codable, Hashable, Sendable {
+  /// What creators are told, like "Double CPM weekend"
+  public var name: String
+  public var startsAt: Date
+  public var endsAt: Date
+  /// The rate during the boost as a percent of the clip's base rate: 200 pays double
+  public var cpmPercent: Int
+
+  public init(name: String, startsAt: Date, endsAt: Date, cpmPercent: Int) {
+    self.name = name
+    self.startsAt = startsAt
+    self.endsAt = endsAt
+    self.cpmPercent = cpmPercent
+  }
+}
+
+public struct CampaignsTermsUpdateParamsConfigPoolsItem: Codable, Hashable, Sendable {
+  public var name: String
+  /// Split equally between the winning clips' creators, paid from the budget; the platform fee is charged on top
+  /// as on any earning
+  public var amountCents: Int
+  /// How many clips win
+  public var top: Int
+  /// Always `views`.
+  public var metric: String
+  /// Always `month`.
+  public var period: String
+
+  public init(name: String, amountCents: Int, top: Int, metric: String, period: String) {
+    self.name = name
+    self.amountCents = amountCents
+    self.top = top
+    self.metric = metric
+    self.period = period
+  }
+}
+
+/// Needs referralCampaignId. A creator's rate (cpmCents, or their platform or country rate; tiers are not raised)
+/// rises by `perPaidCustomer` percent for each paying customer they referred in the linked program, up to
+/// `maxPercent`: {perPaidCustomer: 25, maxPercent: 100} pays double from the fourth customer on. Paying customers
+/// are counted from the program's recorded commissions on payments (refunded or voided ones do not count). The
+/// higher rate applies to all of the creator's clips the next time their views are counted, to views already
+/// counted too; what was already earned is never taken back when a customer is refunded
+public struct CampaignsTermsUpdateParamsConfigCpmBoost: Codable, Hashable, Sendable {
+  /// Percent added to the creator's rate for each paying customer they brought in through the linked referral
+  /// program
+  public var perPaidCustomer: Int
+  /// The most the rate can rise by, in percent
+  public var maxPercent: Int?
+
+  public init(perPaidCustomer: Int, maxPercent: Int? = nil) {
+    self.perPaidCustomer = perPaidCustomer
+    self.maxPercent = maxPercent
+  }
+}
+
+/// When what creators earned in this campaign becomes payable. Payouts themselves are one per creator across all
+/// their campaigns, on the creator's own schedule and minimum: this decides when this campaign's earnings join
+/// their available balance
+public struct CampaignsTermsUpdateParamsConfigPayout: Codable, Hashable, Sendable {
+  /// An earning whose hold has passed becomes payable on the schedule's next date (UTC): `weekly` every Monday,
+  /// `biweekly` every second Monday, `monthly` the 1st. Absent: as soon as the hold has passed One of: `weekly`,
+  /// `biweekly`, `monthly`.
+  public var schedule: String?
+  /// A creator's earnings from this campaign become payable only once those past their hold add up to this much;
+  /// when the campaign has ended they are released whatever the sum. Absent: no minimum
+  public var minimumCents: Int?
+
+  public init(schedule: String? = nil, minimumCents: Int? = nil) {
+    self.schedule = schedule
+    self.minimumCents = minimumCents
+  }
+}
+
+public struct CampaignsReferralLinkParams: Codable, Hashable, Sendable {
+  /// The ambassador campaign whose program the creators join
+  public var referralCampaignId: String
+
+  public init(referralCampaignId: String) {
+    self.referralCampaignId = referralCampaignId
+  }
+}
+
+public struct CampaignsReferralLinkData: Codable, Hashable, Sendable {
+  public var id: String
+  public var orgId: String
+  public var brandId: String?
+  /// One of: `clipping`, `ambassador`.
+  public var type: String
+  public var name: String
+  public var description: String?
+  /// One of: `draft`, `pending_review`, `scheduled`, `active`, `paused`, `budget_exhausted`, `completed`,
+  /// `cancelled`, `archived`.
+  public var status: String
+  public var sandbox: Bool
+  /// One of: `public`, `application`, `invite_only`.
+  public var accessMode: String
+  public var startsAt: Date?
+  public var endsAt: Date?
+  public var platforms: [String]
+  public var industry: String?
+  public var eligibility: [String: JSONValue]
+  /// Compensation and program settings. A connected program's credentials are reduced to their kind; secrets
+  /// never leave the server
+  public var config: [String: JSONValue]
+  public var brief: [String: JSONValue]
+  public var presentation: [String: JSONValue]
+  public var currency: String
+  public var budgetCents: Int
+  public var earnedCents: Int
+  public var paidCents: Int
+  public var moderationNote: String?
+  /// Why a `paused` campaign is paused: `manual` (a member paused it), `moderation` (Click Ambassador did;
+  /// `moderationNote` says why), `payment_failed` (an invoice of the organization is overdue). Null in every
+  /// other status; a campaign out of money is `budget_exhausted`, not paused One of: `manual`, `moderation`,
+  /// `payment_failed`.
+  public var pausedReason: String?
+  /// The user who paused it; null when it was paused automatically
+  public var pausedBy: String?
+  public var createdBy: String?
+  public var publishedAt: Date?
+  public var termsVersion: Int
+  public var createdAt: Date
+  /// Creators entered in the referral program by this call
+  public var entered: Int
+  /// Active creators who were in the program already, or could not be entered (no longer a creator)
+  public var alreadyIn: Int
+
+  public init(id: String, orgId: String, brandId: String? = nil, type: String, name: String, description: String? = nil, status: String, sandbox: Bool, accessMode: String, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String], industry: String? = nil, eligibility: [String: JSONValue], config: [String: JSONValue], brief: [String: JSONValue], presentation: [String: JSONValue], currency: String, budgetCents: Int, earnedCents: Int, paidCents: Int, moderationNote: String? = nil, pausedReason: String? = nil, pausedBy: String? = nil, createdBy: String? = nil, publishedAt: Date? = nil, termsVersion: Int, createdAt: Date, entered: Int, alreadyIn: Int) {
+    self.id = id
+    self.orgId = orgId
+    self.brandId = brandId
+    self.type = type
+    self.name = name
+    self.description = description
+    self.status = status
+    self.sandbox = sandbox
+    self.accessMode = accessMode
+    self.startsAt = startsAt
+    self.endsAt = endsAt
+    self.platforms = platforms
+    self.industry = industry
+    self.eligibility = eligibility
+    self.config = config
+    self.brief = brief
+    self.presentation = presentation
+    self.currency = currency
+    self.budgetCents = budgetCents
+    self.earnedCents = earnedCents
+    self.paidCents = paidCents
+    self.moderationNote = moderationNote
+    self.pausedReason = pausedReason
+    self.pausedBy = pausedBy
+    self.createdBy = createdBy
+    self.publishedAt = publishedAt
+    self.termsVersion = termsVersion
+    self.createdAt = createdAt
+    self.entered = entered
+    self.alreadyIn = alreadyIn
+  }
+}
+
+public struct CampaignsCancelParams: Codable, Hashable, Sendable {
+  /// Also send the unspent budget back now
+  public var refund: Bool?
+
+  public init(refund: Bool? = nil) {
+    self.refund = refund
+  }
+}
+
+public struct CampaignsCancelData: Codable, Hashable, Sendable {
+  public var id: String
+  public var orgId: String
+  public var brandId: String?
+  /// One of: `clipping`, `ambassador`.
+  public var type: String
+  public var name: String
+  public var description: String?
+  /// One of: `draft`, `pending_review`, `scheduled`, `active`, `paused`, `budget_exhausted`, `completed`,
+  /// `cancelled`, `archived`.
+  public var status: String
+  public var sandbox: Bool
+  /// One of: `public`, `application`, `invite_only`.
+  public var accessMode: String
+  public var startsAt: Date?
+  public var endsAt: Date?
+  public var platforms: [String]
+  public var industry: String?
+  public var eligibility: [String: JSONValue]
+  /// Compensation and program settings. A connected program's credentials are reduced to their kind; secrets
+  /// never leave the server
+  public var config: [String: JSONValue]
+  public var brief: [String: JSONValue]
+  public var presentation: [String: JSONValue]
+  public var currency: String
+  public var budgetCents: Int
+  public var earnedCents: Int
+  public var paidCents: Int
+  public var moderationNote: String?
+  /// Why a `paused` campaign is paused: `manual` (a member paused it), `moderation` (Click Ambassador did;
+  /// `moderationNote` says why), `payment_failed` (an invoice of the organization is overdue). Null in every
+  /// other status; a campaign out of money is `budget_exhausted`, not paused One of: `manual`, `moderation`,
+  /// `payment_failed`.
+  public var pausedReason: String?
+  /// The user who paused it; null when it was paused automatically
+  public var pausedBy: String?
+  public var createdBy: String?
+  public var publishedAt: Date?
+  public var termsVersion: Int
+  public var createdAt: Date
+  /// Present when `refund` was true
+  public var refund: CampaignsCancelDataRefund?
+
+  public init(id: String, orgId: String, brandId: String? = nil, type: String, name: String, description: String? = nil, status: String, sandbox: Bool, accessMode: String, startsAt: Date? = nil, endsAt: Date? = nil, platforms: [String], industry: String? = nil, eligibility: [String: JSONValue], config: [String: JSONValue], brief: [String: JSONValue], presentation: [String: JSONValue], currency: String, budgetCents: Int, earnedCents: Int, paidCents: Int, moderationNote: String? = nil, pausedReason: String? = nil, pausedBy: String? = nil, createdBy: String? = nil, publishedAt: Date? = nil, termsVersion: Int, createdAt: Date, refund: CampaignsCancelDataRefund? = nil) {
+    self.id = id
+    self.orgId = orgId
+    self.brandId = brandId
+    self.type = type
+    self.name = name
+    self.description = description
+    self.status = status
+    self.sandbox = sandbox
+    self.accessMode = accessMode
+    self.startsAt = startsAt
+    self.endsAt = endsAt
+    self.platforms = platforms
+    self.industry = industry
+    self.eligibility = eligibility
+    self.config = config
+    self.brief = brief
+    self.presentation = presentation
+    self.currency = currency
+    self.budgetCents = budgetCents
+    self.earnedCents = earnedCents
+    self.paidCents = paidCents
+    self.moderationNote = moderationNote
+    self.pausedReason = pausedReason
+    self.pausedBy = pausedBy
+    self.createdBy = createdBy
+    self.publishedAt = publishedAt
+    self.termsVersion = termsVersion
+    self.createdAt = createdAt
+    self.refund = refund
+  }
+}
+
+/// Present when `refund` was true
+public struct CampaignsCancelDataRefund: Codable, Hashable, Sendable {
+  /// Sent back in this call (in a dry run: what would be)
+  public var refundedCents: Int
+  /// `original_payment_method`: back to the cards or bank payments that funded it, newest first. `test_money`: a
+  /// sandbox or development payment, nothing real moves. `none`: nothing was paid in (an invoiced campaign, or no
+  /// payment) One of: `original_payment_method`, `test_money`, `none`.
+  public var route: String
+  /// Still set aside for earnings recorded and not yet paid; not refunded
+  public var reservedCents: Int
+  /// The campaign is cancelled but the refund could not be sent now; it is retried by itself
+  public var error: String?
+
+  public init(refundedCents: Int, route: String, reservedCents: Int, error: String? = nil) {
+    self.refundedCents = refundedCents
+    self.route = route
+    self.reservedCents = reservedCents
+    self.error = error
+  }
+}
+
+public struct CampaignsCloneParams: Codable, Hashable, Sendable {
+  /// The copy's name; `Copy of <name>` when absent
+  public var name: String?
+
+  public init(name: String? = nil) {
+    self.name = name
+  }
+}
+
+public struct CampaignsListingUpdateParams: Codable, Hashable, Sendable {
+  public var sections: CampaignsListingUpdateParamsSections?
+  /// The language the listing's own text is written in
+  public var language: String?
+  /// The listing's text in other languages, keyed by locale (`es`, `pt-BR`): `headline`, `summary`, `highlights`,
+  /// `faq`, written by the business. The public listing picks one from the visitor's browser languages, the
+  /// creator workspace from the creator's languages; nothing is translated by machine
+  public var translations: [String: CampaignsListingUpdateParamsTranslationsValue]?
+  public var coverUrl: String?
+  /// Pictures and videos of the listing. Each is an image address, or {url, type, caption}: an address you host
+  /// or the `url` assets.upload_url returned; a video is an uploaded file or a YouTube or TikTok link
+  public var gallery: [JSONValue]?
+  /// Counts the listing shows, computed from records: creators (accepted creators), clips (verified
+  /// publications), paid (paid out to creators). Each appears once it is above zero
+  public var liveStats: [String]?
   public var highlights: [String]?
   public var faq: [CampaignsListingUpdateParamsFaqItem]?
   public var questions: [CampaignsListingUpdateParamsQuestionsItem]?
   public var welcomeMessage: String?
   public var perks: [String]?
 
-  public init(coverUrl: String? = nil, gallery: [String]? = nil, highlights: [String]? = nil, faq: [CampaignsListingUpdateParamsFaqItem]? = nil, questions: [CampaignsListingUpdateParamsQuestionsItem]? = nil, welcomeMessage: String? = nil, perks: [String]? = nil) {
+  public init(sections: CampaignsListingUpdateParamsSections? = nil, language: String? = nil, translations: [String: CampaignsListingUpdateParamsTranslationsValue]? = nil, coverUrl: String? = nil, gallery: [JSONValue]? = nil, liveStats: [String]? = nil, highlights: [String]? = nil, faq: [CampaignsListingUpdateParamsFaqItem]? = nil, questions: [CampaignsListingUpdateParamsQuestionsItem]? = nil, welcomeMessage: String? = nil, perks: [String]? = nil) {
+    self.sections = sections
+    self.language = language
+    self.translations = translations
     self.coverUrl = coverUrl
     self.gallery = gallery
+    self.liveStats = liveStats
     self.highlights = highlights
     self.faq = faq
     self.questions = questions
     self.welcomeMessage = welcomeMessage
     self.perks = perks
+  }
+}
+
+public struct CampaignsListingUpdateParamsSections: Codable, Hashable, Sendable {
+  /// Sections in the order the listing shows them; ones left out follow in the usual order
+  public var order: [String]?
+  /// Sections the listing leaves out. `pay`, `brief` and `eligibility` are always shown. `clips`: example clips,
+  /// the campaign's most viewed verified clips of creators who agreed to be shown
+  public var hidden: [String]?
+
+  public init(order: [String]? = nil, hidden: [String]? = nil) {
+    self.order = order
+    self.hidden = hidden
+  }
+}
+
+public struct CampaignsListingUpdateParamsTranslationsValue: Codable, Hashable, Sendable {
+  /// The listing's title, in place of the campaign name
+  public var headline: String?
+  /// In place of the campaign description
+  public var summary: String?
+  public var highlights: [String]?
+  public var faq: [CampaignsListingUpdateParamsTranslationsValueFaqItem]?
+
+  public init(headline: String? = nil, summary: String? = nil, highlights: [String]? = nil, faq: [CampaignsListingUpdateParamsTranslationsValueFaqItem]? = nil) {
+    self.headline = headline
+    self.summary = summary
+    self.highlights = highlights
+    self.faq = faq
+  }
+}
+
+public struct CampaignsListingUpdateParamsTranslationsValueFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
   }
 }
 
@@ -5729,11 +8622,35 @@ public struct CampaignsConversionSecretRotateData: Codable, Hashable, Sendable {
 
 public struct ParticipationsListItem: Codable, Hashable, Sendable {
   public var participation: Participation
+  public var score: ParticipationsListItemScore
   public var creator: ParticipationsListItemCreator
 
-  public init(participation: Participation, creator: ParticipationsListItemCreator) {
+  public init(participation: Participation, score: ParticipationsListItemScore, creator: ParticipationsListItemCreator) {
     self.participation = participation
+    self.score = score
     self.creator = creator
+  }
+}
+
+public struct ParticipationsListItemScore: Codable, Hashable, Sendable {
+  /// 0 to 100: the points earned as a percent of the points possible
+  public var score: Int
+  public var parts: [String: ParticipationsListItemScorePartsValue]
+
+  public init(score: Int, parts: [String: ParticipationsListItemScorePartsValue]) {
+    self.score = score
+    self.parts = parts
+  }
+}
+
+public struct ParticipationsListItemScorePartsValue: Codable, Hashable, Sendable {
+  public var points: Int
+  /// 0 when the part does not apply: a campaign that names no category
+  public var max: Int
+
+  public init(points: Int, max: Int) {
+    self.points = points
+    self.max = max
   }
 }
 
@@ -5753,12 +8670,28 @@ public struct ParticipationsListItemCreator: Codable, Hashable, Sendable {
   }
 }
 
+public struct ParticipationsApproveParams: Codable, Hashable, Sendable {
+  /// This creator's own pay, replacing the campaign's; absent: the campaign's terms. Needs the money:write scope
+  public var terms: JSONValue?
+  /// A saved rate card of the campaign's type to take the terms from, instead of `terms`. Needs the money:write
+  /// scope
+  public var rateCardId: String?
+
+  public init(terms: JSONValue? = nil, rateCardId: String? = nil) {
+    self.terms = terms
+    self.rateCardId = rateCardId
+  }
+}
+
 public struct ParticipationsRejectParams: Codable, Hashable, Sendable {
   /// Shown to the creator
   public var note: String?
+  /// Another of the organization's campaigns, scheduled or active, to invite this creator to instead
+  public var inviteToCampaignId: String?
 
-  public init(note: String? = nil) {
+  public init(note: String? = nil, inviteToCampaignId: String? = nil) {
     self.note = note
+    self.inviteToCampaignId = inviteToCampaignId
   }
 }
 
@@ -5768,6 +8701,14 @@ public struct ParticipationsSuspendParams: Codable, Hashable, Sendable {
 
   public init(note: String? = nil) {
     self.note = note
+  }
+}
+
+public struct ParticipationsShortlistSetParams: Codable, Hashable, Sendable {
+  public var shortlisted: Bool
+
+  public init(shortlisted: Bool) {
+    self.shortlisted = shortlisted
   }
 }
 
@@ -5796,6 +8737,20 @@ public struct ParticipationsActivityBonusPayData: Codable, Hashable, Sendable {
   }
 }
 
+public struct RateCardsSaveParams: Codable, Hashable, Sendable {
+  public var title: String
+  /// One of: `clipping`, `ambassador`.
+  public var campaignType: String
+  /// The shape participations.terms.set takes for that campaign type
+  public var terms: [String: JSONValue]
+
+  public init(title: String, campaignType: String, terms: [String: JSONValue]) {
+    self.title = title
+    self.campaignType = campaignType
+    self.terms = terms
+  }
+}
+
 public struct InvitationsCreateParams: Codable, Hashable, Sendable {
   public var campaignId: String
   /// People who are not on the platform yet: each gets an email with their own link Everyone on one of the
@@ -5807,17 +8762,52 @@ public struct InvitationsCreateParams: Codable, Hashable, Sendable {
   public var target: JSONValue
   /// A personal note in the invitation. {name}, {username}, {campaign} and {brand} are filled in for each creator
   public var message: String?
+  /// The title of the notification and email, with the same placeholders; absent: "{brand} invited you to join
+  /// {campaign}"
+  public var subject: String?
   /// Send the invitation again this many days after it was created while it is unanswered, like [3, 7];
   /// ascending, three at most
   public var followUpDays: [Int]?
+  /// Instead of followUpDays: the follow-up steps of a sequence, ascending by afterDays, five at most
+  public var steps: [InvitationsCreateParamsStepsItem]?
+  /// A second subject and/or first message. Recipients alternate between the two, so each half gets one; not for
+  /// open links or handles
+  public var variantB: InvitationsCreateParamsVariantB?
   public var expiresAt: Date?
 
-  public init(campaignId: String, target: JSONValue, message: String? = nil, followUpDays: [Int]? = nil, expiresAt: Date? = nil) {
+  public init(campaignId: String, target: JSONValue, message: String? = nil, subject: String? = nil, followUpDays: [Int]? = nil, steps: [InvitationsCreateParamsStepsItem]? = nil, variantB: InvitationsCreateParamsVariantB? = nil, expiresAt: Date? = nil) {
     self.campaignId = campaignId
     self.target = target
     self.message = message
+    self.subject = subject
     self.followUpDays = followUpDays
+    self.steps = steps
+    self.variantB = variantB
     self.expiresAt = expiresAt
+  }
+}
+
+public struct InvitationsCreateParamsStepsItem: Codable, Hashable, Sendable {
+  /// Days after the invitation was created
+  public var afterDays: Int
+  /// This step's message, with the same placeholders; absent: the first message again
+  public var message: String?
+
+  public init(afterDays: Int, message: String? = nil) {
+    self.afterDays = afterDays
+    self.message = message
+  }
+}
+
+/// A second subject and/or first message. Recipients alternate between the two, so each half gets one; not for
+/// open links or handles
+public struct InvitationsCreateParamsVariantB: Codable, Hashable, Sendable {
+  public var subject: String?
+  public var message: String?
+
+  public init(subject: String? = nil, message: String? = nil) {
+    self.subject = subject
+    self.message = message
   }
 }
 
@@ -5953,6 +8943,92 @@ public struct DraftsBulkReviewDataResultsItem: Codable, Hashable, Sendable {
   }
 }
 
+public struct PublicationsAdCodeMarkUsedParams: Codable, Hashable, Sendable {
+  public var used: Bool
+
+  public init(used: Bool) {
+    self.used = used
+  }
+}
+
+public struct PublicationsAdCodeMarkUsedData: Codable, Hashable, Sendable {
+  public var id: String
+  public var participationId: String
+  public var campaignId: String
+  public var creatorId: String
+  public var socialAccountId: String?
+  /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String
+  public var url: String
+  public var normalizedUrl: String
+  public var description: String?
+  public var evidenceUrl: String?
+  /// One of: `submitted`, `pending_verification`, `verified`, `rejected`, `restricted`, `removed`, `unavailable`.
+  public var status: String
+  public var reviewNote: String?
+  public var views: Int
+  public var settledCents: Int
+  public var submittedAt: Date
+  public var verifiedAt: Date?
+  public var lastSyncedAt: Date?
+  public var syncError: String?
+  /// The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on
+  /// the draft it was made from
+  public var angle: String?
+  /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
+  /// code), in a campaign whose `config.rights.paidAds` is on
+  public var adCode: String?
+  public var adCodeAt: Date?
+  /// When the platform stops honouring the ad code, where the creator said
+  public var adCodeExpiresAt: Date?
+  /// When a member marked the ad code as put into an ad (publications.ad_code.mark_used)
+  public var adCodeUsedAt: Date?
+  /// When the creator was reminded that the clip has no ad code yet; sent once
+  public var adCodeRemindedAt: Date?
+  /// The hook of that angle's library the clip opens with, when the creator said
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
+  /// The earlier publication this is the same video as (by the same creator on another account, or by another
+  /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
+  /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
+  /// the video (YouTube)
+  public var duplicateOfId: String?
+  public var topPerformerAt: Date?
+
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil) {
+    self.id = id
+    self.participationId = participationId
+    self.campaignId = campaignId
+    self.creatorId = creatorId
+    self.socialAccountId = socialAccountId
+    self.platform = platform
+    self.url = url
+    self.normalizedUrl = normalizedUrl
+    self.description = description
+    self.evidenceUrl = evidenceUrl
+    self.status = status
+    self.reviewNote = reviewNote
+    self.views = views
+    self.settledCents = settledCents
+    self.submittedAt = submittedAt
+    self.verifiedAt = verifiedAt
+    self.lastSyncedAt = lastSyncedAt
+    self.syncError = syncError
+    self.angle = angle
+    self.adCode = adCode
+    self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
+    self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
+  }
+}
+
 public struct PublicationsReviewParams: Codable, Hashable, Sendable {
   /// One of: `approve`, `reject`, `request_changes`, `flag`.
   public var decision: String
@@ -5985,19 +9061,31 @@ public struct PublicationsReviewData: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var lastSyncedAt: Date?
   public var syncError: String?
-  /// Which of the brief's angles the clip takes, when the creator said
+  /// The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on
+  /// the draft it was made from
   public var angle: String?
   /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
   /// code), in a campaign whose `config.rights.paidAds` is on
   public var adCode: String?
   public var adCodeAt: Date?
+  /// When the platform stops honouring the ad code, where the creator said
+  public var adCodeExpiresAt: Date?
+  /// When a member marked the ad code as put into an ad (publications.ad_code.mark_used)
+  public var adCodeUsedAt: Date?
+  /// When the creator was reminded that the clip has no ad code yet; sent once
+  public var adCodeRemindedAt: Date?
+  /// The hook of that angle's library the clip opens with, when the creator said
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// The earlier publication this is the same video as (by the same creator on another account, or by another
   /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
   /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
   /// the video (YouTube)
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -6019,7 +9107,35 @@ public struct PublicationsReviewData: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
+  }
+}
+
+public struct PublicationsViewsApproveParams: Codable, Hashable, Sendable {
+  /// Approve views up to this count; the clip's current count when absent
+  public var views: Int?
+
+  public init(views: Int? = nil) {
+    self.views = views
+  }
+}
+
+public struct PublicationsViewsApproveData: Codable, Hashable, Sendable {
+  /// Credited to the creator by this call
+  public var grantedCents: Int
+  /// The clip's cumulative earnings
+  public var settledCents: Int
+
+  public init(grantedCents: Int, settledCents: Int) {
+    self.grantedCents = grantedCents
+    self.settledCents = settledCents
   }
 }
 
@@ -6225,6 +9341,27 @@ public struct CampaignsFundData: Codable, Hashable, Sendable {
   }
 }
 
+public struct CampaignsBudgetLowerParams: Codable, Hashable, Sendable {
+  /// Integer cents
+  public var amountCents: Int
+
+  public init(amountCents: Int) {
+    self.amountCents = amountCents
+  }
+}
+
+public struct CampaignsBudgetLowerData: Codable, Hashable, Sendable {
+  /// What the budget dropped by
+  public var loweredCents: Int
+  /// What was sent back to the payment methods
+  public var refundedCents: Int
+
+  public init(loweredCents: Int, refundedCents: Int) {
+    self.loweredCents = loweredCents
+    self.refundedCents = refundedCents
+  }
+}
+
 public struct CampaignsRefundData: Codable, Hashable, Sendable {
   /// Integer cents
   public var refundedCents: Int
@@ -6301,17 +9438,103 @@ public struct AnalyticsOrganizationGetDataSeriesItem: Codable, Hashable, Sendabl
   }
 }
 
+public struct ReportsScheduleSetParams: Codable, Hashable, Sendable {
+  public var enabled: Bool?
+  /// 0 = Sunday to 6 = Saturday, UTC
+  public var weekday: Int?
+  /// User ids of members (members.list); the token's holder when absent
+  public var recipients: [String]?
+
+  public init(enabled: Bool? = nil, weekday: Int? = nil, recipients: [String]? = nil) {
+    self.enabled = enabled
+    self.weekday = weekday
+    self.recipients = recipients
+  }
+}
+
+public struct ReportsDigestSetParams: Codable, Hashable, Sendable {
+  /// The Slack or Discord webhook address; null switches the digest off
+  public var url: String?
+  /// The hour of the day, UTC, from which the digest is posted; 13 when never set
+  public var hourUtc: Int?
+
+  public init(url: String? = nil, hourUtc: Int? = nil) {
+    self.url = url
+    self.hourUtc = hourUtc
+  }
+}
+
+public struct ReportsDigestTestParams: Codable, Hashable, Sendable {
+  /// An address to try instead of the saved one
+  public var url: String?
+
+  public init(url: String? = nil) {
+    self.url = url
+  }
+}
+
+public struct ReportsDigestTestData: Codable, Hashable, Sendable {
+  public var ok: Bool
+  public var error: String?
+
+  public init(ok: Bool, error: String? = nil) {
+    self.ok = ok
+    self.error = error
+  }
+}
+
+public struct ExportsCreateParams: Codable, Hashable, Sendable {
+  /// For `link`; a bucket push always writes all four
+  public var datasets: [String]?
+  /// One of: `link`, `bucket`.
+  public var destination: String?
+
+  public init(datasets: [String]? = nil, destination: String? = nil) {
+    self.datasets = datasets
+    self.destination = destination
+  }
+}
+
+public struct ExportsBucketSetParams: Codable, Hashable, Sendable {
+  /// Like https://s3.eu-west-1.amazonaws.com or https://<account>.r2.cloudflarestorage.com
+  public var endpoint: String
+  public var bucket: String
+  /// us-east-1 when absent; `auto` for R2
+  public var region: String?
+  public var accessKeyId: String
+  /// Required the first time
+  public var secretAccessKey: String?
+  /// Folder inside the bucket; `clickambassador` when absent
+  public var prefix: String?
+
+  public init(endpoint: String, bucket: String, region: String? = nil, accessKeyId: String, secretAccessKey: String? = nil, prefix: String? = nil) {
+    self.endpoint = endpoint
+    self.bucket = bucket
+    self.region = region
+    self.accessKeyId = accessKeyId
+    self.secretAccessKey = secretAccessKey
+    self.prefix = prefix
+  }
+}
+
 public struct CreatorsNotesUpdateParams: Codable, Hashable, Sendable {
   public var notes: String?
   public var tags: [String]?
   public var source: String?
   public var preferredCompensation: String?
+  /// A member of the organization (members.list); null: nobody
+  public var ownerUserId: String?
+  /// By field id; only the ids sent change, null clears one. A number field takes a number, a date field
+  /// YYYY-MM-DD
+  public var customFields: [String: String?]?
 
-  public init(notes: String? = nil, tags: [String]? = nil, source: String? = nil, preferredCompensation: String? = nil) {
+  public init(notes: String? = nil, tags: [String]? = nil, source: String? = nil, preferredCompensation: String? = nil, ownerUserId: String? = nil, customFields: [String: String?]? = nil) {
     self.notes = notes
     self.tags = tags
     self.source = source
     self.preferredCompensation = preferredCompensation
+    self.ownerUserId = ownerUserId
+    self.customFields = customFields
   }
 }
 
@@ -6430,6 +9653,125 @@ public struct SavedSearchesDeleteData: Codable, Hashable, Sendable {
 
   public init(deleted: Bool) {
     self.deleted = deleted
+  }
+}
+
+public struct CreatorsSimilarData: Codable, Hashable, Sendable {
+  public var like: CreatorsSimilarDataLike
+  public var items: [SimilarCreator]
+
+  public init(like: CreatorsSimilarDataLike, items: [SimilarCreator]) {
+    self.like = like
+    self.items = items
+  }
+}
+
+public struct CreatorsSimilarDataLike: Codable, Hashable, Sendable {
+  public var creatorId: String
+  public var username: String
+  public var displayName: String
+
+  public init(creatorId: String, username: String, displayName: String) {
+    self.creatorId = creatorId
+    self.username = username
+    self.displayName = displayName
+  }
+}
+
+public struct CreatorFieldsSetParams: Codable, Hashable, Sendable {
+  public var definitions: [CreatorFieldsSetParamsDefinitionsItem]
+
+  public init(definitions: [CreatorFieldsSetParamsDefinitionsItem]) {
+    self.definitions = definitions
+  }
+}
+
+public struct CreatorFieldsSetParamsDefinitionsItem: Codable, Hashable, Sendable {
+  public var id: String?
+  public var label: String
+  /// One of: `text`, `number`, `date`.
+  public var type: String
+
+  public init(id: String? = nil, label: String, type: String) {
+    self.id = id
+    self.label = label
+    self.type = type
+  }
+}
+
+public struct CreatorTasksCreateParams: Codable, Hashable, Sendable {
+  public var creatorId: String
+  public var title: String
+  public var dueAt: Date?
+  /// A member of the organization; absent: you
+  public var assigneeUserId: String?
+
+  public init(creatorId: String, title: String, dueAt: Date? = nil, assigneeUserId: String? = nil) {
+    self.creatorId = creatorId
+    self.title = title
+    self.dueAt = dueAt
+    self.assigneeUserId = assigneeUserId
+  }
+}
+
+public struct CreatorTasksUpdateParams: Codable, Hashable, Sendable {
+  public var title: String?
+  public var dueAt: Date?
+  public var assigneeUserId: String?
+  public var done: Bool?
+
+  public init(title: String? = nil, dueAt: Date? = nil, assigneeUserId: String? = nil, done: Bool? = nil) {
+    self.title = title
+    self.dueAt = dueAt
+    self.assigneeUserId = assigneeUserId
+    self.done = done
+  }
+}
+
+public struct CreatorTasksDeleteData: Codable, Hashable, Sendable {
+  /// Always `True`.
+  public var deleted: Bool
+
+  public init(deleted: Bool) {
+    self.deleted = deleted
+  }
+}
+
+public struct CreatorsExportData: Codable, Hashable, Sendable {
+  public var csv: String
+
+  public init(csv: String) {
+    self.csv = csv
+  }
+}
+
+public struct CreatorsImportParams: Codable, Hashable, Sendable {
+  /// The CSV text
+  public var content: String
+
+  public init(content: String) {
+    self.content = content
+  }
+}
+
+public struct CreatorsImportData: Codable, Hashable, Sendable {
+  public var updated: Int
+  public var unmatched: [CreatorsImportDataUnmatchedItem]
+
+  public init(updated: Int, unmatched: [CreatorsImportDataUnmatchedItem]) {
+    self.updated = updated
+    self.unmatched = unmatched
+  }
+}
+
+public struct CreatorsImportDataUnmatchedItem: Codable, Hashable, Sendable {
+  /// As a spreadsheet numbers it: the header is row 1
+  public var row: Int
+  public var reason: String
+
+  public init(row: Int, reason: String) {
+    self.row = row
+    self.reason = reason
   }
 }
 
@@ -6605,7 +9947,8 @@ public struct SandboxDraftsSubmitParams: Codable, Hashable, Sendable {
   public var creatorId: String
   /// One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
   public var platform: String
-  /// Any address: nothing is fetched
+  /// Any address. Where it is a video file at a public https address, it is fetched once: its frames are kept to
+  /// compare the post with, and what is said in it is checked against the brief
   public var url: String
   public var caption: String?
   public var hashtags: [String]?
@@ -6638,13 +9981,18 @@ public struct SandboxPublicationsSubmitParams: Codable, Hashable, Sendable {
   /// The approved draft this clip was made from; when absent, the creator's newest approved draft without a post
   /// is used
   public var draftId: String?
+  /// The video as it was posted, a file at a public https address: its frames and what is said in it are compared
+  /// with the approved draft (`postMatch` on the draft). Post a different video than the approved one to see the
+  /// clip held
+  public var videoUrl: String?
 
-  public init(campaignId: String, creatorId: String, platform: String, views: Int? = nil, draftId: String? = nil) {
+  public init(campaignId: String, creatorId: String, platform: String, views: Int? = nil, draftId: String? = nil, videoUrl: String? = nil) {
     self.campaignId = campaignId
     self.creatorId = creatorId
     self.platform = platform
     self.views = views
     self.draftId = draftId
+    self.videoUrl = videoUrl
   }
 }
 
@@ -6669,19 +10017,31 @@ public struct SandboxPublicationsSubmitData: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var lastSyncedAt: Date?
   public var syncError: String?
-  /// Which of the brief's angles the clip takes, when the creator said
+  /// The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on
+  /// the draft it was made from
   public var angle: String?
   /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
   /// code), in a campaign whose `config.rights.paidAds` is on
   public var adCode: String?
   public var adCodeAt: Date?
+  /// When the platform stops honouring the ad code, where the creator said
+  public var adCodeExpiresAt: Date?
+  /// When a member marked the ad code as put into an ad (publications.ad_code.mark_used)
+  public var adCodeUsedAt: Date?
+  /// When the creator was reminded that the clip has no ad code yet; sent once
+  public var adCodeRemindedAt: Date?
+  /// The hook of that angle's library the clip opens with, when the creator said
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// The earlier publication this is the same video as (by the same creator on another account, or by another
   /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
   /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
   /// the video (YouTube)
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -6703,7 +10063,14 @@ public struct SandboxPublicationsSubmitData: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
   }
 }
 
@@ -6738,19 +10105,31 @@ public struct SandboxPublicationsSetViewsData: Codable, Hashable, Sendable {
   public var verifiedAt: Date?
   public var lastSyncedAt: Date?
   public var syncError: String?
-  /// Which of the brief's angles the clip takes, when the creator said
+  /// The id of the brief's angle the clip takes (`brief.angles[].id`), when the creator said, at submission or on
+  /// the draft it was made from
   public var angle: String?
   /// The creator's authorization to run the clip as a paid ad (a TikTok Spark Ads code, a Meta partnership ad
   /// code), in a campaign whose `config.rights.paidAds` is on
   public var adCode: String?
   public var adCodeAt: Date?
+  /// When the platform stops honouring the ad code, where the creator said
+  public var adCodeExpiresAt: Date?
+  /// When a member marked the ad code as put into an ad (publications.ad_code.mark_used)
+  public var adCodeUsedAt: Date?
+  /// When the creator was reminded that the clip has no ad code yet; sent once
+  public var adCodeRemindedAt: Date?
+  /// The hook of that angle's library the clip opens with, when the creator said
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// The earlier publication this is the same video as (by the same creator on another account, or by another
   /// creator in the campaign). The first post of a video counts; a later one waits in `pending_verification` with
   /// a `duplicate_clip` fraud alert until a reviewer decides. Detected where the platform publishes pictures of
   /// the video (YouTube)
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -6772,7 +10151,14 @@ public struct SandboxPublicationsSetViewsData: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
   }
 }
 
@@ -6790,14 +10176,22 @@ public struct AssetsCreateParams: Codable, Hashable, Sendable {
   public var usageNotes: String?
   /// The campaign the asset belongs to; null keeps it in the organization's library
   public var campaignId: String?
+  /// The id of one of the campaign's brief angles: the asset is part of that angle's kit, and creators who pick
+  /// the angle get it. Null: for every angle. Needs `campaignId`
+  public var angleId: String?
+  /// The platform the asset is cut for (a 9:16 cut for TikTok, a 16:9 one for YouTube); null: for any One of:
+  /// `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String?
 
-  public init(name: String, kind: String, url: String, access: String? = nil, usageNotes: String? = nil, campaignId: String? = nil) {
+  public init(name: String, kind: String, url: String, access: String? = nil, usageNotes: String? = nil, campaignId: String? = nil, angleId: String? = nil, platform: String? = nil) {
     self.name = name
     self.kind = kind
     self.url = url
     self.access = access
     self.usageNotes = usageNotes
     self.campaignId = campaignId
+    self.angleId = angleId
+    self.platform = platform
   }
 }
 
@@ -6827,14 +10221,22 @@ public struct AssetsUpdateParams: Codable, Hashable, Sendable {
   public var usageNotes: String?
   /// The campaign the asset belongs to; null keeps it in the organization's library
   public var campaignId: String?
+  /// The id of one of the campaign's brief angles: the asset is part of that angle's kit, and creators who pick
+  /// the angle get it. Null: for every angle. Needs `campaignId`
+  public var angleId: String?
+  /// The platform the asset is cut for (a 9:16 cut for TikTok, a 16:9 one for YouTube); null: for any One of:
+  /// `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
+  public var platform: String?
 
-  public init(name: String? = nil, kind: String? = nil, url: String? = nil, access: String? = nil, usageNotes: String? = nil, campaignId: String? = nil) {
+  public init(name: String? = nil, kind: String? = nil, url: String? = nil, access: String? = nil, usageNotes: String? = nil, campaignId: String? = nil, angleId: String? = nil, platform: String? = nil) {
     self.name = name
     self.kind = kind
     self.url = url
     self.access = access
     self.usageNotes = usageNotes
     self.campaignId = campaignId
+    self.angleId = angleId
+    self.platform = platform
   }
 }
 
@@ -7107,6 +10509,11 @@ public struct OrganizationUpdateParams: Codable, Hashable, Sendable {
 }
 
 public struct OrganizationPageUpdateParams: Codable, Hashable, Sendable {
+  /// The company's address: the page is at /companies/<slug> and at the short /<slug>. Lowercase letters, digits
+  /// and hyphens, 2 to 48 characters, not a name Click Ambassador uses itself (`invalid`) or another company has
+  /// (`conflict`). The old address redirects to the new one for good and stays reserved for this organization
+  /// (`previousSlugs`)
+  public var slug: String?
   public var tagline: String?
   public var description: String?
   public var industry: String?
@@ -7119,8 +10526,38 @@ public struct OrganizationPageUpdateParams: Codable, Hashable, Sendable {
   public var accentColor: String?
   public var socialLinks: [OrganizationPageUpdateParamsSocialLinksItem]?
   public var featuredCampaignId: String?
+  public var sections: OrganizationPageUpdateParamsSections?
+  /// Plain text. A blank line starts a paragraph; a line starting with `## ` is a heading
+  public var about: String?
+  /// Why creators work with the company: none, or 3 to 6 cards
+  public var values: [OrganizationPageUpdateParamsValuesItem]?
+  public var faq: [OrganizationPageUpdateParamsFaqItem]?
+  public var gallery: [OrganizationPageUpdateParamsGalleryItem]?
+  /// "As seen on": where the company was written about
+  public var press: [OrganizationPageUpdateParamsPressItem]?
+  public var contact: [OrganizationPageUpdateParamsContactItem]?
+  /// Campaigns of this organization pinned to the top of the page, in this order, while they are listed
+  public var featuredCampaignIds: [String]?
+  /// Which computed figures the page shows. Each appears only once there are enough records behind it
+  public var stats: [String]?
+  /// A video in place of the cover: an uploaded MP4 (assets.upload_url), or a YouTube or TikTok link
+  public var videoUrl: String?
+  /// With the accent colour, shades the band behind the page header
+  public var secondaryColor: String?
+  /// The logo shown to visitors whose device uses a dark theme
+  public var logoDarkUrl: String?
+  /// A cover cropped for phones, shown in place of the cover on screens narrower than 640 px
+  public var coverMobileUrl: String?
+  public var theme: OrganizationPageUpdateParamsTheme?
+  /// The point of the cover image that stays in view when it is cropped, in percent from the left and from the
+  /// top
+  public var coverFocus: OrganizationPageUpdateParamsCoverFocus?
+  public var seo: OrganizationPageUpdateParamsSeo?
+  /// Brand guidelines, shown on the company page and linked from every campaign's brief
+  public var guidelines: OrganizationPageUpdateParamsGuidelines?
 
-  public init(tagline: String? = nil, description: String? = nil, industry: String? = nil, website: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, accentColor: String? = nil, socialLinks: [OrganizationPageUpdateParamsSocialLinksItem]? = nil, featuredCampaignId: String? = nil) {
+  public init(slug: String? = nil, tagline: String? = nil, description: String? = nil, industry: String? = nil, website: String? = nil, logoUrl: String? = nil, coverUrl: String? = nil, accentColor: String? = nil, socialLinks: [OrganizationPageUpdateParamsSocialLinksItem]? = nil, featuredCampaignId: String? = nil, sections: OrganizationPageUpdateParamsSections? = nil, about: String? = nil, values: [OrganizationPageUpdateParamsValuesItem]? = nil, faq: [OrganizationPageUpdateParamsFaqItem]? = nil, gallery: [OrganizationPageUpdateParamsGalleryItem]? = nil, press: [OrganizationPageUpdateParamsPressItem]? = nil, contact: [OrganizationPageUpdateParamsContactItem]? = nil, featuredCampaignIds: [String]? = nil, stats: [String]? = nil, videoUrl: String? = nil, secondaryColor: String? = nil, logoDarkUrl: String? = nil, coverMobileUrl: String? = nil, theme: OrganizationPageUpdateParamsTheme? = nil, coverFocus: OrganizationPageUpdateParamsCoverFocus? = nil, seo: OrganizationPageUpdateParamsSeo? = nil, guidelines: OrganizationPageUpdateParamsGuidelines? = nil) {
+    self.slug = slug
     self.tagline = tagline
     self.description = description
     self.industry = industry
@@ -7130,6 +10567,23 @@ public struct OrganizationPageUpdateParams: Codable, Hashable, Sendable {
     self.accentColor = accentColor
     self.socialLinks = socialLinks
     self.featuredCampaignId = featuredCampaignId
+    self.sections = sections
+    self.about = about
+    self.values = values
+    self.faq = faq
+    self.gallery = gallery
+    self.press = press
+    self.contact = contact
+    self.featuredCampaignIds = featuredCampaignIds
+    self.stats = stats
+    self.videoUrl = videoUrl
+    self.secondaryColor = secondaryColor
+    self.logoDarkUrl = logoDarkUrl
+    self.coverMobileUrl = coverMobileUrl
+    self.theme = theme
+    self.coverFocus = coverFocus
+    self.seo = seo
+    self.guidelines = guidelines
   }
 }
 
@@ -7141,6 +10595,135 @@ public struct OrganizationPageUpdateParamsSocialLinksItem: Codable, Hashable, Se
   public init(label: String, url: String) {
     self.label = label
     self.url = url
+  }
+}
+
+public struct OrganizationPageUpdateParamsSections: Codable, Hashable, Sendable {
+  /// Sections in the order the page shows them; ones left out follow in the usual order
+  public var order: [String]?
+  /// Sections the page leaves out. `campaigns` is always shown
+  public var hidden: [String]?
+
+  public init(order: [String]? = nil, hidden: [String]? = nil) {
+    self.order = order
+    self.hidden = hidden
+  }
+}
+
+public struct OrganizationPageUpdateParamsValuesItem: Codable, Hashable, Sendable {
+  /// One of: `dollar`, `bolt`, `clock`, `shield`, `heart`, `star`, `users`, `chart`, `message`, `globe`.
+  public var icon: String
+  public var title: String
+  public var text: String
+
+  public init(icon: String, title: String, text: String) {
+    self.icon = icon
+    self.title = title
+    self.text = text
+  }
+}
+
+public struct OrganizationPageUpdateParamsFaqItem: Codable, Hashable, Sendable {
+  public var question: String
+  public var answer: String
+
+  public init(question: String, answer: String) {
+    self.question = question
+    self.answer = answer
+  }
+}
+
+public struct OrganizationPageUpdateParamsGalleryItem: Codable, Hashable, Sendable {
+  /// One of: `image`, `video`.
+  public var type: String?
+  /// An address you host, or the `url` assets.upload_url returned. A video: an uploaded file, or a YouTube or
+  /// TikTok link
+  public var url: String
+  public var caption: String?
+
+  public init(type: String? = nil, url: String, caption: String? = nil) {
+    self.type = type
+    self.url = url
+    self.caption = caption
+  }
+}
+
+public struct OrganizationPageUpdateParamsPressItem: Codable, Hashable, Sendable {
+  public var name: String
+  public var url: String
+  public var logoUrl: String?
+
+  public init(name: String, url: String, logoUrl: String? = nil) {
+    self.name = name
+    self.url = url
+    self.logoUrl = logoUrl
+  }
+}
+
+public struct OrganizationPageUpdateParamsContactItem: Codable, Hashable, Sendable {
+  /// Like Email or Discord
+  public var label: String
+  /// An email address or a link
+  public var value: JSONValue
+
+  public init(label: String, value: JSONValue) {
+    self.label = label
+    self.value = value
+  }
+}
+
+public struct OrganizationPageUpdateParamsTheme: Codable, Hashable, Sendable {
+  /// Corners of the page's buttons: rounded, pill or square One of: `rounded`, `pill`, `square`.
+  public var buttons: String?
+  /// How the page's headings are set in the one font the site ships: heavy (extra bold), medium (semibold) or
+  /// caps (capitals) One of: `heavy`, `medium`, `caps`.
+  public var headings: String?
+
+  public init(buttons: String? = nil, headings: String? = nil) {
+    self.buttons = buttons
+    self.headings = headings
+  }
+}
+
+/// The point of the cover image that stays in view when it is cropped, in percent from the left and from the top
+public struct OrganizationPageUpdateParamsCoverFocus: Codable, Hashable, Sendable {
+  public var x: Int
+  public var y: Int
+
+  public init(x: Int, y: Int) {
+    self.x = x
+    self.y = y
+  }
+}
+
+public struct OrganizationPageUpdateParamsSeo: Codable, Hashable, Sendable {
+  public var title: String?
+  public var description: String?
+  /// The picture a shared link shows; the cover otherwise
+  public var imageUrl: String?
+  /// Asks search engines not to list the company page
+  public var noindex: Bool?
+
+  public init(title: String? = nil, description: String? = nil, imageUrl: String? = nil, noindex: Bool? = nil) {
+    self.title = title
+    self.description = description
+    self.imageUrl = imageUrl
+    self.noindex = noindex
+  }
+}
+
+/// Brand guidelines, shown on the company page and linked from every campaign's brief
+public struct OrganizationPageUpdateParamsGuidelines: Codable, Hashable, Sendable {
+  public var dos: [String]?
+  public var donts: [String]?
+  public var approvedClaims: [String]?
+  public var bannedClaims: [String]?
+
+  public init(dos: [String]? = nil, donts: [String]? = nil, approvedClaims: [String]? = nil, bannedClaims: [String]? = nil) {
+    self.dos = dos
+    self.donts = donts
+    self.approvedClaims = approvedClaims
+    self.bannedClaims = bannedClaims
   }
 }
 
@@ -7305,8 +10888,9 @@ public struct ProfileUpdateParams: Codable, Hashable, Sendable {
   public var preferredPlatforms: [String]?
   public var creatorTypes: [String]?
   public var listedPublicly: Bool?
+  public var showcaseClips: Bool?
 
-  public init(username: String? = nil, displayName: String? = nil, bio: String? = nil, avatarUrl: String? = nil, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, audienceNotes: String? = nil, audience: ProfileUpdateParamsAudience? = nil, availability: String? = nil, links: [ProfileUpdateParamsLinksItem]? = nil, sections: ProfileUpdateParamsSections? = nil, featuredAccountIds: [String]? = nil, country: String? = nil, languages: [String]? = nil, categories: [String]? = nil, preferredPlatforms: [String]? = nil, creatorTypes: [String]? = nil, listedPublicly: Bool? = nil) {
+  public init(username: String? = nil, displayName: String? = nil, bio: String? = nil, avatarUrl: String? = nil, coverUrl: String? = nil, headline: String? = nil, location: String? = nil, audienceNotes: String? = nil, audience: ProfileUpdateParamsAudience? = nil, availability: String? = nil, links: [ProfileUpdateParamsLinksItem]? = nil, sections: ProfileUpdateParamsSections? = nil, featuredAccountIds: [String]? = nil, country: String? = nil, languages: [String]? = nil, categories: [String]? = nil, preferredPlatforms: [String]? = nil, creatorTypes: [String]? = nil, listedPublicly: Bool? = nil, showcaseClips: Bool? = nil) {
     self.username = username
     self.displayName = displayName
     self.bio = bio
@@ -7326,6 +10910,7 @@ public struct ProfileUpdateParams: Codable, Hashable, Sendable {
     self.preferredPlatforms = preferredPlatforms
     self.creatorTypes = creatorTypes
     self.listedPublicly = listedPublicly
+    self.showcaseClips = showcaseClips
   }
 }
 
@@ -7427,6 +11012,31 @@ public struct SocialAccountsVerificationStartData: Codable, Hashable, Sendable {
 }
 
 public struct SocialAccountsVerificationCheckData: Codable, Hashable, Sendable {
+  public var verified: Bool
+
+  public init(verified: Bool) {
+    self.verified = verified
+  }
+}
+
+public struct SocialAccountsMessageCodeSendData: Codable, Hashable, Sendable {
+  /// Always `True`.
+  public var sent: Bool
+
+  public init(sent: Bool) {
+    self.sent = sent
+  }
+}
+
+public struct SocialAccountsMessageCodeConfirmParams: Codable, Hashable, Sendable {
+  public var code: String
+
+  public init(code: String) {
+    self.code = code
+  }
+}
+
+public struct SocialAccountsMessageCodeConfirmData: Codable, Hashable, Sendable {
   public var verified: Bool
 
   public init(verified: Bool) {
@@ -7542,11 +11152,14 @@ public struct CreatorCampaignsJoinParams: Codable, Hashable, Sendable {
   public var socialAccountIds: [String]?
   /// Answers to the application questions, by question id
   public var answers: [String: String]?
+  /// The `?ref=` of the recruiting link the creator came by, kept on the participation as `source`
+  public var ref: String?
 
-  public init(applicationNote: String? = nil, socialAccountIds: [String]? = nil, answers: [String: String]? = nil) {
+  public init(applicationNote: String? = nil, socialAccountIds: [String]? = nil, answers: [String: String]? = nil, ref: String? = nil) {
     self.applicationNote = applicationNote
     self.socialAccountIds = socialAccountIds
     self.answers = answers
+    self.ref = ref
   }
 }
 
@@ -7566,8 +11179,14 @@ public struct CreatorDraftsSubmitParams: Codable, Hashable, Sendable {
   public var campaignId: String
   /// Where it will be posted One of: `tiktok`, `instagram`, `youtube`, `facebook`, `x`.
   public var platform: String
+  /// Which of the brief's `angles` the clip will take, by id or name; the clip made from the draft takes it too,
+  /// and earns at the angle's `cpmPercent` when it has one
+  public var angle: String?
+  /// The hook of the angle's library (`brief.angles[].hooks`) the clip opens with, as written there. Named
+  /// without `angle`, it brings the one angle that has it. The business compares hooks in publications.by_angle
+  public var hook: String?
 
-  public init(url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil, durationSeconds: Double? = nil, width: Int? = nil, height: Int? = nil, campaignId: String, platform: String) {
+  public init(url: String, caption: String? = nil, hashtags: [String]? = nil, note: String? = nil, durationSeconds: Double? = nil, width: Int? = nil, height: Int? = nil, campaignId: String, platform: String, angle: String? = nil, hook: String? = nil) {
     self.url = url
     self.caption = caption
     self.hashtags = hashtags
@@ -7577,6 +11196,8 @@ public struct CreatorDraftsSubmitParams: Codable, Hashable, Sendable {
     self.height = height
     self.campaignId = campaignId
     self.platform = platform
+    self.angle = angle
+    self.hook = hook
   }
 }
 
@@ -7625,19 +11246,25 @@ public struct CreatorPublicationsSubmitParams: Codable, Hashable, Sendable {
   public var description: String?
   /// A link that supports the submission, such as an analytics screenshot
   public var evidenceUrl: String?
-  /// Which of the brief's `angles` the clip takes; must be one of them when the brief lists any
+  /// Which of the brief's `angles` the clip takes, by id or name; must be one of them when the brief lists any.
+  /// Absent: the angle of the draft it was made from. An angle with a `cpmPercent` earns at that rate
   public var angle: String?
+  /// The hook of the angle's library (`brief.angles[].hooks`) the clip opens with, as written there. Named
+  /// without `angle`, it brings the one angle that has it. Absent: the hook of the draft it was made from. The
+  /// business compares hooks in publications.by_angle
+  public var hook: String?
   /// The approved draft this clip was made from. Required when the campaign approves every publication first, or
   /// the creator's first one (422 says so)
   public var draftId: String?
 
-  public init(campaignId: String, socialAccountId: String, url: String, description: String? = nil, evidenceUrl: String? = nil, angle: String? = nil, draftId: String? = nil) {
+  public init(campaignId: String, socialAccountId: String, url: String, description: String? = nil, evidenceUrl: String? = nil, angle: String? = nil, hook: String? = nil, draftId: String? = nil) {
     self.campaignId = campaignId
     self.socialAccountId = socialAccountId
     self.url = url
     self.description = description
     self.evidenceUrl = evidenceUrl
     self.angle = angle
+    self.hook = hook
     self.draftId = draftId
   }
 }
@@ -7667,11 +11294,18 @@ public struct CreatorPublicationsSubmitData: Codable, Hashable, Sendable {
   public var angle: String?
   public var adCode: String?
   public var adCodeAt: Date?
+  public var adCodeExpiresAt: Date?
+  public var adCodeUsedAt: Date?
+  public var adCodeRemindedAt: Date?
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// Set when this is the same video as an earlier publication: it then waits for the brand's review and earns
   /// nothing meanwhile
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -7693,7 +11327,14 @@ public struct CreatorPublicationsSubmitData: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
   }
 }
 
@@ -7732,11 +11373,18 @@ public struct CreatorPublicationsUpdateData: Codable, Hashable, Sendable {
   public var angle: String?
   public var adCode: String?
   public var adCodeAt: Date?
+  public var adCodeExpiresAt: Date?
+  public var adCodeUsedAt: Date?
+  public var adCodeRemindedAt: Date?
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// Set when this is the same video as an earlier publication: it then waits for the brand's review and earns
   /// nothing meanwhile
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -7758,16 +11406,26 @@ public struct CreatorPublicationsUpdateData: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
   }
 }
 
 public struct CreatorPublicationsAdCodeSetParams: Codable, Hashable, Sendable {
   /// The code exactly as the platform shows it; null withdraws it
   public var code: String?
+  /// When the platform stops honouring the code, if it has an end; must be in the future
+  public var expiresAt: Date?
 
-  public init(code: String? = nil) {
+  public init(code: String? = nil, expiresAt: Date? = nil) {
     self.code = code
+    self.expiresAt = expiresAt
   }
 }
 
@@ -7796,11 +11454,18 @@ public struct CreatorPublicationsAdCodeSetData: Codable, Hashable, Sendable {
   public var angle: String?
   public var adCode: String?
   public var adCodeAt: Date?
+  public var adCodeExpiresAt: Date?
+  public var adCodeUsedAt: Date?
+  public var adCodeRemindedAt: Date?
+  public var hook: String?
+  public var approvedViews: Int?
+  public var termsVersion: Int?
   /// Set when this is the same video as an earlier publication: it then waits for the brand's review and earns
   /// nothing meanwhile
   public var duplicateOfId: String?
+  public var topPerformerAt: Date?
 
-  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, duplicateOfId: String? = nil) {
+  public init(id: String, participationId: String, campaignId: String, creatorId: String, socialAccountId: String? = nil, platform: String, url: String, normalizedUrl: String, description: String? = nil, evidenceUrl: String? = nil, status: String, reviewNote: String? = nil, views: Int, settledCents: Int, submittedAt: Date, verifiedAt: Date? = nil, lastSyncedAt: Date? = nil, syncError: String? = nil, angle: String? = nil, adCode: String? = nil, adCodeAt: Date? = nil, adCodeExpiresAt: Date? = nil, adCodeUsedAt: Date? = nil, adCodeRemindedAt: Date? = nil, hook: String? = nil, approvedViews: Int? = nil, termsVersion: Int? = nil, duplicateOfId: String? = nil, topPerformerAt: Date? = nil) {
     self.id = id
     self.participationId = participationId
     self.campaignId = campaignId
@@ -7822,7 +11487,14 @@ public struct CreatorPublicationsAdCodeSetData: Codable, Hashable, Sendable {
     self.angle = angle
     self.adCode = adCode
     self.adCodeAt = adCodeAt
+    self.adCodeExpiresAt = adCodeExpiresAt
+    self.adCodeUsedAt = adCodeUsedAt
+    self.adCodeRemindedAt = adCodeRemindedAt
+    self.hook = hook
+    self.approvedViews = approvedViews
+    self.termsVersion = termsVersion
     self.duplicateOfId = duplicateOfId
+    self.topPerformerAt = topPerformerAt
   }
 }
 

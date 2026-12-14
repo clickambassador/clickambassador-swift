@@ -73,6 +73,12 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_campaigns_diff() async throws {
+    let f = try Fixture("campaigns.diff")
+    _ = try await f.client.campaigns.diff(id: "id-id", try f.body())
+    try f.verify()
+  }
+
   func test_campaigns_publish() async throws {
     let f = try Fixture("campaigns.publish")
     _ = try await f.client.campaigns.publish(id: "id-id")
@@ -103,6 +109,24 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_campaigns_terms_update() async throws {
+    let f = try Fixture("campaigns.terms.update")
+    _ = try await f.client.campaigns.terms.update(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_campaigns_terms_list() async throws {
+    let f = try Fixture("campaigns.terms.list")
+    _ = try await f.client.campaigns.terms.list(id: "id-id")
+    try f.verify()
+  }
+
+  func test_campaigns_referral_link() async throws {
+    let f = try Fixture("campaigns.referral.link")
+    _ = try await f.client.campaigns.referral.link(id: "id-id", try f.body())
+    try f.verify()
+  }
+
   func test_campaigns_resume() async throws {
     let f = try Fixture("campaigns.resume")
     _ = try await f.client.campaigns.resume(id: "id-id")
@@ -117,7 +141,13 @@ final class GeneratedOperationTests: XCTestCase {
 
   func test_campaigns_cancel() async throws {
     let f = try Fixture("campaigns.cancel")
-    _ = try await f.client.campaigns.cancel(id: "id-id")
+    _ = try await f.client.campaigns.cancel(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_campaigns_clone() async throws {
+    let f = try Fixture("campaigns.clone")
+    _ = try await f.client.campaigns.clone(id: "id-id", try f.body())
     try f.verify()
   }
 
@@ -165,13 +195,13 @@ final class GeneratedOperationTests: XCTestCase {
 
   func test_participations_list() async throws {
     let f = try Fixture("participations.list")
-    _ = try await f.client.participations.list(campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", limit: 1, offset: 1, status: "invited")
+    _ = try await f.client.participations.list(campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", limit: 1, offset: 1, status: "invited", shortlisted: true, sort: "newest")
     try f.verify()
   }
 
   func test_participations_approve() async throws {
     let f = try Fixture("participations.approve")
-    _ = try await f.client.participations.approve(id: "id-id")
+    _ = try await f.client.participations.approve(id: "id-id", try f.body())
     try f.verify()
   }
 
@@ -199,6 +229,12 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_participations_shortlist_set() async throws {
+    let f = try Fixture("participations.shortlist.set")
+    _ = try await f.client.participations.shortlist.set(id: "id-id", try f.body())
+    try f.verify()
+  }
+
   func test_participations_tags_set() async throws {
     let f = try Fixture("participations.tags.set")
     _ = try await f.client.participations.tags.set(id: "id-id", try f.body())
@@ -214,6 +250,24 @@ final class GeneratedOperationTests: XCTestCase {
   func test_participations_activity_bonus_pay() async throws {
     let f = try Fixture("participations.activity_bonus.pay")
     _ = try await f.client.participations.activityBonus.pay(id: "id-id")
+    try f.verify()
+  }
+
+  func test_rate_cards_list() async throws {
+    let f = try Fixture("rate_cards.list")
+    _ = try await f.client.rateCards.list()
+    try f.verify()
+  }
+
+  func test_rate_cards_save() async throws {
+    let f = try Fixture("rate_cards.save")
+    _ = try await f.client.rateCards.save(rateCardId: "id-rateCardId", try f.body())
+    try f.verify()
+  }
+
+  func test_rate_cards_delete() async throws {
+    let f = try Fixture("rate_cards.delete")
+    _ = try await f.client.rateCards.delete(rateCardId: "id-rateCardId")
     try f.verify()
   }
 
@@ -238,6 +292,12 @@ final class GeneratedOperationTests: XCTestCase {
   func test_invitations_resend() async throws {
     let f = try Fixture("invitations.resend")
     _ = try await f.client.invitations.resend(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_invitations_stats() async throws {
+    let f = try Fixture("invitations.stats")
+    _ = try await f.client.invitations.stats(campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b")
     try f.verify()
   }
 
@@ -283,6 +343,24 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_publications_by_angle() async throws {
+    let f = try Fixture("publications.by_angle")
+    _ = try await f.client.publications.byAngle(campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b")
+    try f.verify()
+  }
+
+  func test_publications_ad_codes_list() async throws {
+    let f = try Fixture("publications.ad_codes.list")
+    _ = try await f.client.publications.adCodes.list(campaignId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b")
+    try f.verify()
+  }
+
+  func test_publications_ad_code_mark_used() async throws {
+    let f = try Fixture("publications.ad_code.mark_used")
+    _ = try await f.client.publications.adCode.markUsed(id: "id-id", try f.body())
+    try f.verify()
+  }
+
   func test_publications_review() async throws {
     let f = try Fixture("publications.review")
     _ = try await f.client.publications.review(id: "id-id", try f.body())
@@ -292,6 +370,12 @@ final class GeneratedOperationTests: XCTestCase {
   func test_publications_get() async throws {
     let f = try Fixture("publications.get")
     _ = try await f.client.publications.get(id: "id-id")
+    try f.verify()
+  }
+
+  func test_publications_views_approve() async throws {
+    let f = try Fixture("publications.views.approve")
+    _ = try await f.client.publications.views.approve(id: "id-id", try f.body())
     try f.verify()
   }
 
@@ -343,6 +427,12 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_campaigns_budget_lower() async throws {
+    let f = try Fixture("campaigns.budget.lower")
+    _ = try await f.client.campaigns.budget.lower(id: "id-id", try f.body())
+    try f.verify()
+  }
+
   func test_campaigns_refund() async throws {
     let f = try Fixture("campaigns.refund")
     _ = try await f.client.campaigns.refund(id: "id-id")
@@ -373,6 +463,18 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_analytics_campaign_funnel_get() async throws {
+    let f = try Fixture("analytics.campaign.funnel.get")
+    _ = try await f.client.analytics.campaign.funnel.get(id: "id-id")
+    try f.verify()
+  }
+
+  func test_analytics_campaign_clips_get() async throws {
+    let f = try Fixture("analytics.campaign.clips.get")
+    _ = try await f.client.analytics.campaign.clips.get(id: "id-id")
+    try f.verify()
+  }
+
   func test_analytics_campaign_get() async throws {
     let f = try Fixture("analytics.campaign.get")
     _ = try await f.client.analytics.campaign.get(id: "id-id", from: "2026-01-02", to: "2026-01-02")
@@ -385,9 +487,63 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_reports_campaigns_get() async throws {
+    let f = try Fixture("reports.campaigns.get")
+    _ = try await f.client.reports.campaigns.get(from: "2026-01-02", to: "2026-01-02")
+    try f.verify()
+  }
+
+  func test_reports_settings_get() async throws {
+    let f = try Fixture("reports.settings.get")
+    _ = try await f.client.reports.settings.get()
+    try f.verify()
+  }
+
+  func test_reports_schedule_set() async throws {
+    let f = try Fixture("reports.schedule.set")
+    _ = try await f.client.reports.schedule.set(try f.body())
+    try f.verify()
+  }
+
+  func test_reports_digest_set() async throws {
+    let f = try Fixture("reports.digest.set")
+    _ = try await f.client.reports.digest.set(try f.body())
+    try f.verify()
+  }
+
+  func test_reports_digest_test() async throws {
+    let f = try Fixture("reports.digest.test")
+    _ = try await f.client.reports.digest.test(try f.body())
+    try f.verify()
+  }
+
+  func test_exports_get() async throws {
+    let f = try Fixture("exports.get")
+    _ = try await f.client.exports.get(dataset: "id-dataset")
+    try f.verify()
+  }
+
+  func test_exports_create() async throws {
+    let f = try Fixture("exports.create")
+    _ = try await f.client.exports.create(try f.body())
+    try f.verify()
+  }
+
+  func test_exports_bucket_set() async throws {
+    let f = try Fixture("exports.bucket.set")
+    _ = try await f.client.exports.bucket.set(try f.body())
+    try f.verify()
+  }
+
+  func test_exports_bucket_remove() async throws {
+    let f = try Fixture("exports.bucket.remove")
+    _ = try await f.client.exports.bucket.remove()
+    try f.verify()
+  }
+
   func test_creators_search() async throws {
     let f = try Fixture("creators.search")
-    _ = try await f.client.creators.search(platform: "tiktok", username: "text", category: "text", minFollowers: 1, maxFollowers: 1, verifiedFollowersOnly: true, country: "text", audienceCountry: "text", minAudiencePercent: 1, language: "text", verified: true, minVerifiedViews: 1, minCompletedCampaigns: 1, page: 1, pageSize: 1)
+    _ = try await f.client.creators.search(platform: "tiktok", username: "text", category: "text", minFollowers: 1, maxFollowers: 1, verifiedFollowersOnly: true, country: "text", audienceCountry: "text", minAudiencePercent: 1, verifiedAudience: true, language: "text", verified: true, minVerifiedViews: 1, minCompletedCampaigns: 1, page: 1, pageSize: 1)
     try f.verify()
   }
 
@@ -490,6 +646,60 @@ final class GeneratedOperationTests: XCTestCase {
   func test_saved_searches_delete() async throws {
     let f = try Fixture("saved_searches.delete")
     _ = try await f.client.savedSearches.delete(id: "id-id")
+    try f.verify()
+  }
+
+  func test_creators_similar() async throws {
+    let f = try Fixture("creators.similar")
+    _ = try await f.client.creators.similar(creatorId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", handle: "text", limit: 1)
+    try f.verify()
+  }
+
+  func test_creator_fields_list() async throws {
+    let f = try Fixture("creator_fields.list")
+    _ = try await f.client.creatorFields.list()
+    try f.verify()
+  }
+
+  func test_creator_fields_set() async throws {
+    let f = try Fixture("creator_fields.set")
+    _ = try await f.client.creatorFields.set(try f.body())
+    try f.verify()
+  }
+
+  func test_creator_tasks_list() async throws {
+    let f = try Fixture("creator_tasks.list")
+    _ = try await f.client.creatorTasks.list(creatorId: "3f2b8c1e-4d5a-4e6f-8a9b-0c1d2e3f4a5b", `open`: true)
+    try f.verify()
+  }
+
+  func test_creator_tasks_create() async throws {
+    let f = try Fixture("creator_tasks.create")
+    _ = try await f.client.creatorTasks.create(try f.body())
+    try f.verify()
+  }
+
+  func test_creator_tasks_update() async throws {
+    let f = try Fixture("creator_tasks.update")
+    _ = try await f.client.creatorTasks.update(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_creator_tasks_delete() async throws {
+    let f = try Fixture("creator_tasks.delete")
+    _ = try await f.client.creatorTasks.delete(id: "id-id")
+    try f.verify()
+  }
+
+  func test_creators_export() async throws {
+    let f = try Fixture("creators.export")
+    _ = try await f.client.creators.export()
+    try f.verify()
+  }
+
+  func test_creators_import() async throws {
+    let f = try Fixture("creators.import")
+    _ = try await f.client.creators.import(try f.body())
     try f.verify()
   }
 
@@ -787,6 +997,30 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_organization_page_sources() async throws {
+    let f = try Fixture("organization.page.sources")
+    _ = try await f.client.organization.page.sources()
+    try f.verify()
+  }
+
+  func test_organization_page_analytics() async throws {
+    let f = try Fixture("organization.page.analytics")
+    _ = try await f.client.organization.page.analytics()
+    try f.verify()
+  }
+
+  func test_organization_verification_start() async throws {
+    let f = try Fixture("organization.verification.start")
+    _ = try await f.client.organization.verification.start()
+    try f.verify()
+  }
+
+  func test_organization_verification_check() async throws {
+    let f = try Fixture("organization.verification.check")
+    _ = try await f.client.organization.verification.check()
+    try f.verify()
+  }
+
   func test_organization_campaign_defaults_get() async throws {
     let f = try Fixture("organization.campaign_defaults.get")
     _ = try await f.client.organization.campaignDefaults.get()
@@ -871,6 +1105,12 @@ final class GeneratedOperationTests: XCTestCase {
     try f.verify()
   }
 
+  func test_profile_referrals_get() async throws {
+    let f = try Fixture("profile.referrals.get")
+    _ = try await f.client.profile.referrals.get()
+    try f.verify()
+  }
+
   func test_profile_trust_get() async throws {
     let f = try Fixture("profile.trust.get")
     _ = try await f.client.profile.trust.get()
@@ -916,6 +1156,18 @@ final class GeneratedOperationTests: XCTestCase {
   func test_social_accounts_verification_check() async throws {
     let f = try Fixture("social_accounts.verification.check")
     _ = try await f.client.socialAccounts.verification.check(id: "id-id")
+    try f.verify()
+  }
+
+  func test_social_accounts_message_code_send() async throws {
+    let f = try Fixture("social_accounts.message_code.send")
+    _ = try await f.client.socialAccounts.messageCode.send(id: "id-id")
+    try f.verify()
+  }
+
+  func test_social_accounts_message_code_confirm() async throws {
+    let f = try Fixture("social_accounts.message_code.confirm")
+    _ = try await f.client.socialAccounts.messageCode.confirm(id: "id-id", try f.body())
     try f.verify()
   }
 
@@ -1023,13 +1275,13 @@ final class GeneratedOperationTests: XCTestCase {
 
   func test_creator_campaigns_get() async throws {
     let f = try Fixture("creator.campaigns.get")
-    _ = try await f.client.creator.campaigns.get(id: "id-id")
+    _ = try await f.client.creator.campaigns.get(id: "id-id", locale: "text")
     try f.verify()
   }
 
   func test_creator_campaigns_assets_list() async throws {
     let f = try Fixture("creator.campaigns.assets.list")
-    _ = try await f.client.creator.campaigns.assets.list(id: "id-id")
+    _ = try await f.client.creator.campaigns.assets.list(id: "id-id", angle: "text", platform: "tiktok")
     try f.verify()
   }
 
@@ -1126,6 +1378,12 @@ final class GeneratedOperationTests: XCTestCase {
   func test_creator_publications_ad_code_set() async throws {
     let f = try Fixture("creator.publications.ad_code.set")
     _ = try await f.client.creator.publications.adCode.set(id: "id-id", try f.body())
+    try f.verify()
+  }
+
+  func test_creator_campaigns_clips_funnel() async throws {
+    let f = try Fixture("creator.campaigns.clips.funnel")
+    _ = try await f.client.creator.campaigns.clips.funnel(id: "id-id")
     try f.verify()
   }
 
@@ -1377,7 +1635,7 @@ final class GeneratedOperationTests: XCTestCase {
 
   func test_public_campaigns_get() async throws {
     let f = try Fixture("public.campaigns.get")
-    _ = try await f.client.public.campaigns.get(id: "id-id")
+    _ = try await f.client.public.campaigns.get(id: "id-id", locale: "text")
     try f.verify()
   }
 

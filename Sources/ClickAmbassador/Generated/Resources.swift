@@ -15,6 +15,7 @@ extension ClickAmbassadorClient {
   public var operations: OperationsResource { OperationsResource(client: self) }
   public var campaigns: CampaignsResource { CampaignsResource(client: self) }
   public var participations: ParticipationsResource { ParticipationsResource(client: self) }
+  public var rateCards: RateCardsResource { RateCardsResource(client: self) }
   public var invitations: InvitationsResource { InvitationsResource(client: self) }
   public var drafts: DraftsResource { DraftsResource(client: self) }
   public var publications: PublicationsResource { PublicationsResource(client: self) }
@@ -24,10 +25,14 @@ extension ClickAmbassadorClient {
   public var invoices: InvoicesResource { InvoicesResource(client: self) }
   public var disputes: DisputesResource { DisputesResource(client: self) }
   public var analytics: AnalyticsResource { AnalyticsResource(client: self) }
+  public var reports: ReportsResource { ReportsResource(client: self) }
+  public var exports: ExportsResource { ExportsResource(client: self) }
   public var creators: CreatorsResource { CreatorsResource(client: self) }
   public var pipeline: PipelineResource { PipelineResource(client: self) }
   public var creatorLists: CreatorListsResource { CreatorListsResource(client: self) }
   public var savedSearches: SavedSearchesResource { SavedSearchesResource(client: self) }
+  public var creatorFields: CreatorFieldsResource { CreatorFieldsResource(client: self) }
+  public var creatorTasks: CreatorTasksResource { CreatorTasksResource(client: self) }
   public var rules: RulesResource { RulesResource(client: self) }
   public var webhooks: WebhooksResource { WebhooksResource(client: self) }
   public var sandbox: SandboxResource { SandboxResource(client: self) }
@@ -161,6 +166,10 @@ public struct CampaignsResource: Sendable {
 
   public var program: CampaignsProgramResource { CampaignsProgramResource(client: client) }
 
+  public var terms: CampaignsTermsResource { CampaignsTermsResource(client: client) }
+
+  public var referral: CampaignsReferralResource { CampaignsReferralResource(client: client) }
+
   public var listing: CampaignsListingResource { CampaignsListingResource(client: client) }
 
   public var compensation: CampaignsCompensationResource { CampaignsCompensationResource(client: client) }
@@ -217,12 +226,37 @@ public struct CampaignsResource: Sendable {
   /// Update a draft, paused or budget-exhausted campaign
   ///
   /// Changes the fields sent and leaves the rest. Only a draft, paused or budget-exhausted campaign can be
-  /// edited; a running one must be paused first (campaigns.pause). A connected program's credentials cannot be
-  /// written here.
+  /// edited; a running one must be paused first (campaigns.pause). After publishing, `config` is fixed here:
+  /// rates, caps and the other money terms of a clipping campaign change with campaigns.terms.update, on a
+  /// running campaign too. The one exception is `{"config": {"onBudgetExhausted": "pause" | "end"}}` sent alone:
+  /// it changes on any published campaign, running too, and `end` on a campaign whose budget is already used up
+  /// completes it at once. Two more travel alone the same way: `{"config": {"funding": {"autoTopUp": {belowCents,
+  /// amountCents, maxPerMonthCents?}}}}` (or `autoTopUp: null` to switch it off) changes the automatic top-up of
+  /// a rolling-funded campaign in any published status, running too, and nothing else of `funding`; `{"config":
+  /// {"controls": [...]}}` replaces the rules of a published ambassador campaign while it is paused or
+  /// budget-exhausted (a clipping campaign's controls change with campaigns.terms.update). A connected program's
+  /// credentials cannot be written here.
   ///
-  /// Operation `campaigns.update`; audience business; scope `campaigns:write`.
-  public func update(id: String, _ params: CampaignsUpdateParams = .init(), options: RequestOptions = .init()) async throws -> Campaign {
-    return try await client.call("campaigns.update", path: ["id": id], body: params, options: options).data()
+  /// Operation `campaigns.update`; audience business; scope `campaigns:write`; supports dry run.
+  public func update(id: String, _ params: CampaignsUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Campaign {
+    return try await client.call("campaigns.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Compare a campaign document with the live campaign, changing nothing
+  ///
+  /// Send the campaign as you want it (the fields of campaigns.update, and `listing` as campaigns.listing.update
+  /// takes it); the answer lists every field that differs, with its value now (`from`), in the document (`to`)
+  /// and the operation that would make the change (`via`): campaigns.update, campaigns.terms.update for the money
+  /// terms of a published clipping campaign, campaigns.listing.update, campaigns.fund or campaigns.budget.lower
+  /// for the budget of a published one. Only the fields sent are compared; an object sent (`config`,
+  /// `eligibility`, `brief`, `listing`) stands for the whole object, so a field it leaves out reads as removed
+  /// (`to: null`). Defaults, key order and date spelling make no difference. A connected referral program is not
+  /// part of the document. Needs the permission to manage campaigns. Nothing is changed, with or without dry_run;
+  /// a change the campaign's status would refuse is still listed, and its operation's own dry run says so.
+  ///
+  /// Operation `campaigns.diff`; audience business; scope `campaigns:read`; supports dry run.
+  public func diff(id: String, _ params: CampaignsDiffParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CampaignDiff {
+    return try await client.call("campaigns.diff", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Publish a draft campaign
@@ -242,9 +276,9 @@ public struct CampaignsResource: Sendable {
   /// Stops new joins, submissions and earnings on an active campaign until it is resumed. What creators already
   /// earned stays owed. Reversible.
   ///
-  /// Operation `campaigns.pause`; audience business; scope `campaigns:write`.
-  public func pause(id: String, options: RequestOptions = .init()) async throws -> Campaign {
-    return try await client.call("campaigns.pause", path: ["id": id], options: options).data()
+  /// Operation `campaigns.pause`; audience business; scope `campaigns:write`; supports dry run.
+  public func pause(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Campaign {
+    return try await client.call("campaigns.pause", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 
   /// Resume a paused campaign
@@ -253,9 +287,9 @@ public struct CampaignsResource: Sendable {
   /// join, submit and earn from the budget. The campaigns state machine refuses any other starting status with a
   /// 409.
   ///
-  /// Operation `campaigns.resume`; audience business; scope `campaigns:write`.
-  public func resume(id: String, options: RequestOptions = .init()) async throws -> Campaign {
-    return try await client.call("campaigns.resume", path: ["id": id], options: options).data()
+  /// Operation `campaigns.resume`; audience business; scope `campaigns:write`; supports dry run.
+  public func resume(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Campaign {
+    return try await client.call("campaigns.resume", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 
   /// Complete a campaign
@@ -264,19 +298,37 @@ public struct CampaignsResource: Sendable {
   /// earned stays owed and is paid out; the unspent budget can then be returned with campaigns.refund. Cannot be
   /// reopened.
   ///
-  /// Operation `campaigns.complete`; audience business; scope `campaigns:write`; destructive.
-  public func complete(id: String, options: RequestOptions = .init()) async throws -> Campaign {
-    return try await client.call("campaigns.complete", path: ["id": id], options: options).data()
+  /// Operation `campaigns.complete`; audience business; scope `campaigns:write`; destructive; supports dry run.
+  public func complete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Campaign {
+    return try await client.call("campaigns.complete", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 
-  /// Cancel a campaign
+  /// Cancel a campaign, optionally refunding its unspent budget at once
   ///
-  /// Calls a campaign off before or while it runs. Creators are told, nothing more is earned, earnings already
-  /// recorded stay owed, and the unspent budget can be returned with campaigns.refund. Cannot be undone.
+  /// Calls a campaign off before or while it runs. Creators are told, nothing more is earned, and earnings
+  /// already recorded stay owed. Cannot be undone. The unspent budget returns by itself once no earning is still
+  /// waiting out its hold; with `refund: true` (needs the finance.manage permission) what is unspent now is sent
+  /// back in the same call and the answer's `refund` says how much and by which route. Money reserved for
+  /// earnings on hold is not part of it: what remains of it after the holds returns by itself. A card refund is
+  /// sent at once; the bank usually shows it within 5 to 10 business days. dry_run=true answers what would be
+  /// refunded.
   ///
-  /// Operation `campaigns.cancel`; audience business; scope `campaigns:write`; destructive.
-  public func cancel(id: String, options: RequestOptions = .init()) async throws -> Campaign {
-    return try await client.call("campaigns.cancel", path: ["id": id], options: options).data()
+  /// Operation `campaigns.cancel`; audience business; scope `campaigns:write`; destructive; supports dry run.
+  public func cancel(id: String, _ params: CampaignsCancelParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CampaignsCancelData {
+    return try await client.call("campaigns.cancel", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Copy a campaign into a new draft
+  ///
+  /// Creates a draft with the source campaign's type, description, brand, access mode, platforms, eligibility,
+  /// config, brief, listing and its own assets, in any status of the source. The planned budget is the source's
+  /// budget. Not copied: start and end dates, money paid in, participants, invitations, and a connected Referalli
+  /// program (its credentials belong to one campaign: set it again with campaigns.program.connect). Nothing is
+  /// visible to creators and no money moves until the draft is funded and published.
+  ///
+  /// Operation `campaigns.clone`; audience business; scope `campaigns:write`; supports dry run.
+  public func clone(id: String, _ params: CampaignsCloneParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Campaign {
+    return try await client.call("campaigns.clone", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Archive a finished campaign
@@ -284,9 +336,9 @@ public struct CampaignsResource: Sendable {
   /// Hides a completed or cancelled campaign from the working lists. Its records and money history stay readable;
   /// an archived campaign can no longer be edited.
   ///
-  /// Operation `campaigns.archive`; audience business; scope `campaigns:write`.
-  public func archive(id: String, options: RequestOptions = .init()) async throws -> Campaign {
-    return try await client.call("campaigns.archive", path: ["id": id], options: options).data()
+  /// Operation `campaigns.archive`; audience business; scope `campaigns:write`; supports dry run.
+  public func archive(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Campaign {
+    return try await client.call("campaigns.archive", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 
   /// Pay money into a campaign's budget
@@ -386,6 +438,63 @@ public struct CampaignsProgramResource: Sendable {
   }
 }
 
+/// `campaigns.terms.*`
+public struct CampaignsTermsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Change the rates and caps of a published clipping campaign
+  ///
+  /// Changes money terms while the campaign runs (no pause needed): cpmCents, cpmCentsByPlatform,
+  /// cpmCentsByCountry, countryRateBasis, tiers, minQualifyingViews, publicationBonusCents,
+  /// creatorReferralBonusCents, milestones, maxPayoutPerPublicationCents, maxPayoutPerCreatorCents,
+  /// viewWindowDays, keepUpDays, controls, boosts, pools, cpmBoost, payout. Send only the fields to change; null
+  /// removes one. With no creator joined it applies at once (`kind: edit`). A change in creators' favour on every
+  /// field (a higher rate or bonus, a higher or removed cap, a lower view minimum) is a `raise`: it applies at
+  /// once, to clips already submitted too. Anything else is a `cut`: it waits `noticeDays` (7 when absent, 3 at
+  /// least), the listing shows the coming change, creators who joined are notified (webhook
+  /// campaign.terms_changed) and may leave, and it then applies only to clips submitted from that moment; clips
+  /// submitted before keep the terms they had (`termsVersion` on a publication). A change still waiting is
+  /// replaced by a new one. Use dry_run to see which kind a change would be and when it would apply.
+  ///
+  /// Operation `campaigns.terms.update`; audience business; scope `campaigns:write`; supports dry run.
+  public func update(id: String, _ params: CampaignsTermsUpdateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CampaignTermsVersion {
+    return try await client.call("campaigns.terms.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Every version of a campaign's money terms
+  ///
+  /// The terms' history, oldest first: what changed, when it took or takes effect, and whether it is in force
+  /// (`appliedAt`). Empty when the terms never changed since publishing; the campaign's `termsVersion` names the
+  /// version in force.
+  ///
+  /// Operation `campaigns.terms.list`; audience business; scope `campaigns:read`.
+  public func list(id: String, options: RequestOptions = .init()) async throws -> [CampaignTermsVersion] {
+    return try await client.call("campaigns.terms.list", path: ["id": id], options: options).data()
+  }
+}
+
+/// `campaigns.referral.*`
+public struct CampaignsReferralResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Merge a running clipping campaign and a referral program into one deal
+  ///
+  /// Links a published clipping campaign (`id`) to one of the organization's ambassador campaigns that is
+  /// scheduled or active: sets the clipping campaign's `config.referralCampaignId` and enters every creator
+  /// active in it into the referral program once. Creators already in the program keep their participation,
+  /// referral link and earnings as they are; nothing is moved or closed, and both campaigns keep their budgets
+  /// and ledgers. From then on the listing shows one headline, each clip has its own referral link, new joiners
+  /// are entered in both, and `config.cpmBoost` can be set (campaigns.terms.update). Creators who come in this
+  /// way are not held back by the program's `eligibility.maxActiveCreators` and do not use its seats. Repeating
+  /// the call enters only who is missing; a campaign already linked to another program answers 409. A draft is
+  /// linked with campaigns.update instead. dry_run=true answers how many creators would be entered.
+  ///
+  /// Operation `campaigns.referral.link`; audience business; scope `campaigns:write`; supports dry run.
+  public func link(id: String, _ params: CampaignsReferralLinkParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CampaignsReferralLinkData {
+    return try await client.call("campaigns.referral.link", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
+  }
+}
+
 /// `campaigns.listing.*`
 public struct CampaignsListingResource: Sendable {
   let client: ClickAmbassadorClient
@@ -406,9 +515,9 @@ public struct CampaignsListingResource: Sendable {
   /// changed). Images are given as https addresses: cover and up to 8 gallery images. Allowed in every status
   /// except archived, also while the campaign runs; it never changes the terms creators agreed to. Free.
   ///
-  /// Operation `campaigns.listing.update`; audience business; scope `campaigns:write`.
-  public func update(id: String, _ params: CampaignsListingUpdateParams = .init(), options: RequestOptions = .init()) async throws -> CampaignListing {
-    return try await client.call("campaigns.listing.update", path: ["id": id], body: params, options: options).data()
+  /// Operation `campaigns.listing.update`; audience business; scope `campaigns:write`; supports dry run.
+  public func update(id: String, _ params: CampaignsListingUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CampaignListing {
+    return try await client.call("campaigns.listing.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -453,17 +562,39 @@ public struct CampaignsBudgetResource: Sendable {
   /// The budget, what creators have earned and been paid, what is reserved (earned, not yet paid), what is left,
   /// and how much money was actually paid in. For a draft `budgetCents` is only the plan: it can be published
   /// once `fundedCents` reaches it. `needsBudget` is false when the campaign's own referral program pays
-  /// creators. Reads only.
+  /// creators. `dailySpendCents` is what the campaign's ledger charged per day over the last 7 days (fees
+  /// included), and `forecastExhaustedAt` when the remaining budget runs out at that pace: a projection, not a
+  /// promise. Both are null with less than a day of earnings history or nothing spent in the window; the date is
+  /// null too when the campaign is not active. Reads only.
   ///
   /// Operation `campaigns.budget.get`; audience business; scope `finance:read`.
   public func get(id: String, options: RequestOptions = .init()) async throws -> CampaignBudget {
     return try await client.call("campaigns.budget.get", path: ["id": id], options: options).data()
+  }
+
+  /// Take unspent money out of a running campaign's budget
+  ///
+  /// Lowers the budget of a published campaign (scheduled, active, paused or out of budget) by `amountCents`
+  /// without pausing it, and sends that money back to the payments it came from, newest first. Only what is
+  /// neither earned nor set aside for creators can go: asking for more answers 409 with the amount that is free.
+  /// An invoiced campaign paid nothing in, so its budget only drops (`refundedCents` 0). Lowering the budget to
+  /// what is already earned uses it up: the campaign then waits for funds, or ends when
+  /// `config.onBudgetExhausted` is `end`. To raise the budget use campaigns.fund, which also works while the
+  /// campaign runs. Each call moves money, so send an Idempotency-Key. Money returns to the business, so nothing
+  /// counts against the daily spending cap. dry_run=true checks and answers what would move.
+  ///
+  /// Operation `campaigns.budget.lower`; audience business; scope `finance:write`, `money:write`; moves money
+  /// (also needs `money:write`); supports dry run.
+  public func lower(id: String, _ params: CampaignsBudgetLowerParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CampaignsBudgetLowerData {
+    return try await client.call("campaigns.budget.lower", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
 /// `participations.*`
 public struct ParticipationsResource: Sendable {
   let client: ClickAmbassadorClient
+
+  public var shortlist: ParticipationsShortlistResource { ParticipationsShortlistResource(client: client) }
 
   public var tags: ParticipationsTagsResource { ParticipationsTagsResource(client: client) }
 
@@ -474,46 +605,60 @@ public struct ParticipationsResource: Sendable {
   /// List a campaign's participants and applications
   ///
   /// Everyone who joined, applied to or was invited into one campaign, with the creator's public identity. Filter
-  /// by status (`applied` and `pending_approval` are the ones waiting for a decision). Reads only.
+  /// by status (`applied` and `pending_approval` are the ones waiting for a decision; `waitlisted` ones are
+  /// accepted and waiting for a seat under eligibility.maxActiveCreators) and by `shortlisted`. Each row carries
+  /// a `score`, 0 to 100, computed when read from records only (verified audience 20, verified views 25, approval
+  /// rate 25, completed campaigns 15, a category the campaign asks for 15), with its parts; `sort=score` puts the
+  /// strongest first. Reads only.
   ///
   /// Operation `participations.list`; audience business; scope `participations:read`.
-  public func list(campaignId: String, limit: Int? = nil, offset: Int? = nil, status: String? = nil, options: RequestOptions = .init()) async throws -> Page<ParticipationsListItem> {
+  public func list(campaignId: String, limit: Int? = nil, offset: Int? = nil, status: String? = nil, shortlisted: Bool? = nil, sort: String? = nil, options: RequestOptions = .init()) async throws -> Page<ParticipationsListItem> {
     var query: [String: String] = [:]
     query["limit"] = queryValue(limit)
     query["offset"] = queryValue(offset)
     query["campaignId"] = queryValue(campaignId)
     query["status"] = queryValue(status)
+    query["shortlisted"] = queryValue(shortlisted)
+    query["sort"] = queryValue(sort)
     return try await client.call("participations.list", query: query, options: options).decode()
   }
 
   /// Every item of `list`, page after page, starting at the given position.
-  public func listAll(campaignId: String, limit: Int? = nil, offset: Int? = nil, status: String? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<ParticipationsListItem, Error> {
+  public func listAll(campaignId: String, limit: Int? = nil, offset: Int? = nil, status: String? = nil, shortlisted: Bool? = nil, sort: String? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<ParticipationsListItem, Error> {
     var query: [String: String] = [:]
     query["limit"] = queryValue(limit)
     query["offset"] = queryValue(offset)
     query["campaignId"] = queryValue(campaignId)
     query["status"] = queryValue(status)
+    query["shortlisted"] = queryValue(shortlisted)
+    query["sort"] = queryValue(sort)
     return client.paginate("participations.list", query: query, style: .offset, options: options)
   }
 
   /// Approve an application
   ///
   /// Accepts a creator who applied: they become an active participant, are told, and can start publishing or
-  /// referring. From then on what they earn is charged to the campaign budget.
+  /// referring. From then on what they earn is charged to the campaign budget. `terms` sets this creator's own
+  /// pay in the same step (the shape participations.terms.set takes); `rateCardId` does the same from a saved
+  /// rate card (rate_cards.list). Only that creator sees their terms. When the campaign has
+  /// eligibility.maxActiveCreators and every seat is taken, the creator becomes `waitlisted` instead and gets the
+  /// next seat that frees; approving a `waitlisted` creator seats them when one is free.
   ///
-  /// Operation `participations.approve`; audience business; scope `participations:write`.
-  public func approve(id: String, options: RequestOptions = .init()) async throws -> Participation {
-    return try await client.call("participations.approve", path: ["id": id], options: options).data()
+  /// Operation `participations.approve`; audience business; scope `participations:write`; supports dry run.
+  public func approve(id: String, _ params: ParticipationsApproveParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("participations.approve", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Reject an application
   ///
-  /// Declines a creator's application; they are told, with the note when one is given. The creator cannot work on
-  /// the campaign.
+  /// Declines a creator's application (or takes them off the waitlist); they are told, with the note when one is
+  /// given. The creator cannot work on the campaign. For a note you send often, keep it as a saved reply
+  /// (replies.create, replies.list) and send its text here. `inviteToCampaignId` invites the creator to another
+  /// of your campaigns in the same step.
   ///
-  /// Operation `participations.reject`; audience business; scope `participations:write`.
-  public func reject(id: String, _ params: ParticipationsRejectParams = .init(), options: RequestOptions = .init()) async throws -> Participation {
-    return try await client.call("participations.reject", path: ["id": id], body: params, options: options).data()
+  /// Operation `participations.reject`; audience business; scope `participations:write`; supports dry run.
+  public func reject(id: String, _ params: ParticipationsRejectParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("participations.reject", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Suspend a participant
@@ -521,9 +666,9 @@ public struct ParticipationsResource: Sendable {
   /// Stops an accepted creator from submitting and earning on this campaign until reinstated; they are told, with
   /// the reason when given. What they already earned stays owed. Reversible with participations.reinstate.
   ///
-  /// Operation `participations.suspend`; audience business; scope `participations:write`.
-  public func suspend(id: String, _ params: ParticipationsSuspendParams = .init(), options: RequestOptions = .init()) async throws -> Participation {
-    return try await client.call("participations.suspend", path: ["id": id], body: params, options: options).data()
+  /// Operation `participations.suspend`; audience business; scope `participations:write`; supports dry run.
+  public func suspend(id: String, _ params: ParticipationsSuspendParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("participations.suspend", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Reinstate a suspended participant
@@ -531,9 +676,9 @@ public struct ParticipationsResource: Sendable {
   /// Lets a suspended creator work on the campaign again; they are told. From then on what they earn is charged
   /// to the campaign budget as before.
   ///
-  /// Operation `participations.reinstate`; audience business; scope `participations:write`.
-  public func reinstate(id: String, options: RequestOptions = .init()) async throws -> Participation {
-    return try await client.call("participations.reinstate", path: ["id": id], options: options).data()
+  /// Operation `participations.reinstate`; audience business; scope `participations:write`; supports dry run.
+  public func reinstate(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("participations.reinstate", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 
   /// Mark a creator's participation as completed
@@ -541,9 +686,25 @@ public struct ParticipationsResource: Sendable {
   /// Closes one creator's work on the campaign as done. They stop earning on it, keep what they earned, and both
   /// sides can then review each other (reviews.create). Cannot be reopened.
   ///
-  /// Operation `participations.complete`; audience business; scope `participations:write`.
-  public func complete(id: String, options: RequestOptions = .init()) async throws -> Participation {
-    return try await client.call("participations.complete", path: ["id": id], options: options).data()
+  /// Operation `participations.complete`; audience business; scope `participations:write`; supports dry run.
+  public func complete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("participations.complete", path: ["id": id], dryRun: dryRun, options: options).data()
+  }
+}
+
+/// `participations.shortlist.*`
+public struct ParticipationsShortlistResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Shortlist an application, or take it off the shortlist
+  ///
+  /// Marks an application that is still waiting (`applied`, `pending_approval` or `waitlisted`) for your own
+  /// queue; filter participations.list with `shortlisted=true`. The creator never sees it and still reads as
+  /// applied. Free.
+  ///
+  /// Operation `participations.shortlist.set`; audience business; scope `participations:write`; supports dry run.
+  public func set(id: String, _ params: ParticipationsShortlistSetParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("participations.shortlist.set", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -556,9 +717,9 @@ public struct ParticipationsTagsResource: Sendable {
   /// Sets the organization's private labels on one participant (for sorting the participant list). Replaces the
   /// whole set; send an empty list to clear. The creator never sees them. Free.
   ///
-  /// Operation `participations.tags.set`; audience business; scope `participations:write`.
-  public func set(id: String, _ params: ParticipationsTagsSetParams, options: RequestOptions = .init()) async throws -> Participation {
-    return try await client.call("participations.tags.set", path: ["id": id], body: params, options: options).data()
+  /// Operation `participations.tags.set`; audience business; scope `participations:write`; supports dry run.
+  public func set(id: String, _ params: ParticipationsTagsSetParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("participations.tags.set", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -574,9 +735,9 @@ public struct ParticipationsTermsResource: Sendable {
   /// earned from now on, charged to the campaign budget at the new rate.
   ///
   /// Operation `participations.terms.set`; audience business; scope `participations:write`, `money:write`; moves
-  /// money (also needs `money:write`).
-  public func set(id: String, _ params: ParticipationsTermsSetParams, options: RequestOptions = .init()) async throws -> Participation {
-    return try await client.call("participations.terms.set", path: ["id": id], body: params, options: options).data()
+  /// money (also needs `money:write`); supports dry run.
+  public func set(id: String, _ params: ParticipationsTermsSetParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Participation {
+    return try await client.call("participations.terms.set", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -595,6 +756,45 @@ public struct ParticipationsActivityBonusResource: Sendable {
   /// `money:write`; moves money (also needs `money:write`).
   public func pay(id: String, options: RequestOptions = .init()) async throws -> ParticipationsActivityBonusPayData {
     return try await client.call("participations.activity_bonus.pay", path: ["id": id], options: options).data()
+  }
+}
+
+/// `rate_cards.*`
+public struct RateCardsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The organization's saved rate cards
+  ///
+  /// Named pay terms (up to 30), like "VIP: $1.50 CPM", kept next to the saved replies. Approve an applicant on
+  /// one with participations.approve and `rateCardId`: its terms become that creator's own pay, shown to that
+  /// creator only. Reads only.
+  ///
+  /// Operation `rate_cards.list`; audience business; scope `organization:read`.
+  public func list(options: RequestOptions = .init()) async throws -> [RateCard] {
+    return try await client.call("rate_cards.list", options: options).data()
+  }
+
+  /// Add or replace a saved rate card
+  ///
+  /// Stores named pay terms for the whole organization under the id you choose (replaces the card with that id).
+  /// `terms` is checked as a creator's own pay for `campaignType`: clipping takes any of cpmCents, tiers,
+  /// maxPayoutPerPublicationCents, maxPayoutPerCreatorCents, publicationBonusCents; ambassador takes `model`.
+  /// Saving a card changes nobody's pay: creators already approved on it keep the terms they were given. At most
+  /// 30. Returns every card.
+  ///
+  /// Operation `rate_cards.save`; audience business; scope `organization:write`; supports dry run.
+  public func save(rateCardId: String, _ params: RateCardsSaveParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> [RateCard] {
+    return try await client.call("rate_cards.save", path: ["rateCardId": rateCardId], body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Delete a saved rate card
+  ///
+  /// Removes the card for the whole organization. Creators approved on it keep their terms. Returns the cards
+  /// that remain.
+  ///
+  /// Operation `rate_cards.delete`; audience business; scope `organization:write`; destructive; supports dry run.
+  public func delete(rateCardId: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> [RateCard] {
+    return try await client.call("rate_cards.delete", path: ["rateCardId": rateCardId], dryRun: dryRun, options: options).data()
   }
 }
 
@@ -630,13 +830,17 @@ public struct InvitationsResource: Sendable {
   ///
   /// Also in bulk: a list of email addresses, one of the organization's creator lists, or the creators of another
   /// of its campaigns (`target.kind` emails, list, campaign). With `followUpDays` an unanswered invitation is
-  /// sent again by itself. Invites up to 500 creators by id (each is notified), one email address (an email is
-  /// sent), or makes an open link anyone can accept. Creators already invited or participating are skipped and
-  /// listed in skippedCreatorIds. Free; nothing is owed until an invited creator earns.
+  /// sent again by itself; `steps` makes that a sequence with a message per step, and `variantB` splits the
+  /// recipients evenly between two subjects or messages (counts: invitations.stats). Every step goes out as an
+  /// in-app notification and an email: no platform lets us send a direct message to a social account, so there is
+  /// no DM step. A sequence stops when the creator joins, declines or writes to you. Invites up to 500 creators
+  /// by id (each is notified), one email address (an email is sent), or makes an open link anyone can accept.
+  /// Creators already invited or participating are skipped and listed in skippedCreatorIds. Free; nothing is owed
+  /// until an invited creator earns.
   ///
-  /// Operation `invitations.create`; audience business; scope `invitations:write`.
-  public func create(_ params: InvitationsCreateParams, options: RequestOptions = .init()) async throws -> InvitationsCreateResponse {
-    return try await client.call("invitations.create", body: params, options: options).decode()
+  /// Operation `invitations.create`; audience business; scope `invitations:write`; supports dry run.
+  public func create(_ params: InvitationsCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> InvitationsCreateResponse {
+    return try await client.call("invitations.create", body: params, dryRun: dryRun, options: options).decode()
   }
 
   /// Revoke an invitation
@@ -644,9 +848,9 @@ public struct InvitationsResource: Sendable {
   /// Withdraws a pending invitation: its link stops working. An invitation that was already accepted is not
   /// undone.
   ///
-  /// Operation `invitations.revoke`; audience business; scope `invitations:write`; destructive.
-  public func revoke(id: String, options: RequestOptions = .init()) async throws -> Invitation {
-    return try await client.call("invitations.revoke", path: ["id": id], options: options).data()
+  /// Operation `invitations.revoke`; audience business; scope `invitations:write`; destructive; supports dry run.
+  public func revoke(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Invitation {
+    return try await client.call("invitations.revoke", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 
   /// Send an invitation again
@@ -654,9 +858,24 @@ public struct InvitationsResource: Sendable {
   /// Notifies the invited creator (or emails the invited address) once more and renews the invitation when it had
   /// expired. For pending or expired invitations; an accepted or revoked one answers 409. Free.
   ///
-  /// Operation `invitations.resend`; audience business; scope `invitations:write`.
-  public func resend(id: String, _ params: InvitationsResendParams = .init(), options: RequestOptions = .init()) async throws -> Invitation {
-    return try await client.call("invitations.resend", path: ["id": id], body: params, options: options).data()
+  /// Operation `invitations.resend`; audience business; scope `invitations:write`; supports dry run.
+  public func resend(id: String, _ params: InvitationsResendParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Invitation {
+    return try await client.call("invitations.resend", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Counts per send, per variant and per step of a campaign's invitations
+  ///
+  /// For each send (one invitations.create call to creators or email addresses), newest first: how many
+  /// invitations each step went out for, and how many were opened and accepted at that step, per variant. Step 0
+  /// is the invitation, step n its n-th follow-up. `opened` counts invitations whose page was opened, at the step
+  /// current when it first was; we do not see whether an email was opened, and a creator can join from the app
+  /// without opening the page. Reads only.
+  ///
+  /// Operation `invitations.stats`; audience business; scope `invitations:read`.
+  public func stats(campaignId: String, options: RequestOptions = .init()) async throws -> [InvitationSendStats] {
+    var query: [String: String] = [:]
+    query["campaignId"] = queryValue(campaignId)
+    return try await client.call("invitations.stats", query: query, options: options).data()
   }
 }
 
@@ -704,9 +923,9 @@ public struct DraftsResource: Sendable {
   /// The creator may now post it and submit the publication with this draft's id; one approved draft backs one
   /// publication. Needs the member to review content; moves no money. A note is optional.
   ///
-  /// Operation `drafts.approve`; audience business; scope `publications:write`.
-  public func approve(id: String, _ params: DraftsApproveParams = .init(), options: RequestOptions = .init()) async throws -> ContentDraft {
-    return try await client.call("drafts.approve", path: ["id": id], body: params, options: options).data()
+  /// Operation `drafts.approve`; audience business; scope `publications:write`; supports dry run.
+  public func approve(id: String, _ params: DraftsApproveParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ContentDraft {
+    return try await client.call("drafts.approve", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Ask the creator to change a draft
@@ -715,18 +934,18 @@ public struct DraftsResource: Sendable {
   /// a new version. Allowed `config.approval.maxRevisions` times per draft, then it must be approved or rejected
   /// (409).
   ///
-  /// Operation `drafts.request_changes`; audience business; scope `publications:write`.
-  public func requestChanges(id: String, _ params: DraftsRequestChangesParams = .init(), options: RequestOptions = .init()) async throws -> ContentDraft {
-    return try await client.call("drafts.request_changes", path: ["id": id], body: params, options: options).data()
+  /// Operation `drafts.request_changes`; audience business; scope `publications:write`; supports dry run.
+  public func requestChanges(id: String, _ params: DraftsRequestChangesParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ContentDraft {
+    return try await client.call("drafts.request_changes", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Reject a draft
   ///
   /// Ends this draft with a reason the creator reads. The creator can send a different draft.
   ///
-  /// Operation `drafts.reject`; audience business; scope `publications:write`.
-  public func reject(id: String, _ params: DraftsRejectParams = .init(), options: RequestOptions = .init()) async throws -> ContentDraft {
-    return try await client.call("drafts.reject", path: ["id": id], body: params, options: options).data()
+  /// Operation `drafts.reject`; audience business; scope `publications:write`; supports dry run.
+  public func reject(id: String, _ params: DraftsRejectParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ContentDraft {
+    return try await client.call("drafts.reject", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Give several drafts the same answer
@@ -736,15 +955,21 @@ public struct DraftsResource: Sendable {
   /// another did not (already answered, the revision limit); an id that is not one of the organization's drafts
   /// fails the whole call with 404. Approving pays a campaign's sample fee where one is set.
   ///
-  /// Operation `drafts.bulk_review`; audience business; scope `publications:write`.
-  public func bulkReview(_ params: DraftsBulkReviewParams, options: RequestOptions = .init()) async throws -> DraftsBulkReviewData {
-    return try await client.call("drafts.bulk_review", body: params, options: options).data()
+  /// Operation `drafts.bulk_review`; audience business; scope `publications:write`; supports dry run.
+  public func bulkReview(_ params: DraftsBulkReviewParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> DraftsBulkReviewData {
+    return try await client.call("drafts.bulk_review", body: params, dryRun: dryRun, options: options).data()
   }
 }
 
 /// `publications.*`
 public struct PublicationsResource: Sendable {
   let client: ClickAmbassadorClient
+
+  public var adCodes: PublicationsAdCodesResource { PublicationsAdCodesResource(client: client) }
+
+  public var adCode: PublicationsAdCodeResource { PublicationsAdCodeResource(client: client) }
+
+  public var views: PublicationsViewsResource { PublicationsViewsResource(client: client) }
 
   public var metrics: PublicationsMetricsResource { PublicationsMetricsResource(client: client) }
 
@@ -785,6 +1010,20 @@ public struct PublicationsResource: Sendable {
     return client.paginate("publications.list", query: query, style: .offset, options: options)
   }
 
+  /// A campaign's verified clips totalled by angle
+  ///
+  /// For comparing the brief's angles: per angle (`brief.angles[].id`) the number of verified clips, their views
+  /// and what they earned, most viewed first, and within each angle the same per hook (`hooks`) for the clips
+  /// whose creator said which hook they used. Clips that named no angle are the row whose `angle` is null. The
+  /// clips themselves: publications.list with `angle`. Reads only.
+  ///
+  /// Operation `publications.by_angle`; audience business; scope `publications:read`.
+  public func byAngle(campaignId: String, options: RequestOptions = .init()) async throws -> [AngleTotals] {
+    var query: [String: String] = [:]
+    query["campaignId"] = queryValue(campaignId)
+    return try await client.call("publications.by_angle", query: query, options: options).data()
+  }
+
   /// Approve, reject, flag or send back a publication
   ///
   /// Decides on a submitted clip. `approve` verifies it, so its views earn from the campaign budget; `reject`
@@ -793,9 +1032,9 @@ public struct PublicationsResource: Sendable {
   /// token's daily cap; passing it undoes the call.
   ///
   /// Operation `publications.review`; audience business; scope `publications:write`, `money:write`; moves money
-  /// (also needs `money:write`).
-  public func review(id: String, _ params: PublicationsReviewParams, options: RequestOptions = .init()) async throws -> PublicationsReviewData {
-    return try await client.call("publications.review", path: ["id": id], body: params, options: options).data()
+  /// (also needs `money:write`); supports dry run.
+  public func review(id: String, _ params: PublicationsReviewParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> PublicationsReviewData {
+    return try await client.call("publications.review", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// One publication with its view history
@@ -807,6 +1046,61 @@ public struct PublicationsResource: Sendable {
   /// Operation `publications.get`; audience business; scope `publications:read`.
   public func get(id: String, options: RequestOptions = .init()) async throws -> PublicationDetail {
     return try await client.call("publications.get", path: ["id": id], options: options).data()
+  }
+}
+
+/// `publications.ad_codes.*`
+public struct PublicationsAdCodesResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The status board of ad codes
+  ///
+  /// Every verified clip in the organization's campaigns that run clips as paid ads (`config.rights.paidAds`),
+  /// with where its ad code (a TikTok Spark Ads code, a Meta partnership ad code) stands, and the count per
+  /// status. The creator is asked for the code when the clip is verified and reminded once, three days later, if
+  /// none arrived. What needs doing comes first: missing, expired, expiring, received, used. `campaignId` narrows
+  /// to one campaign. Reads only.
+  ///
+  /// Operation `publications.ad_codes.list`; audience business; scope `publications:read`.
+  public func list(campaignId: String? = nil, options: RequestOptions = .init()) async throws -> AdCodeBoard {
+    var query: [String: String] = [:]
+    query["campaignId"] = queryValue(campaignId)
+    return try await client.call("publications.ad_codes.list", query: query, options: options).data()
+  }
+}
+
+/// `publications.ad_code.*`
+public struct PublicationsAdCodeResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Mark a clip's ad code as used, or take the mark back
+  ///
+  /// Records that the organization has put the clip's ad code into an ad, so the board
+  /// (publications.ad_codes.list) stops listing it as waiting; `used: false` takes the mark back. Refused (409)
+  /// while the creator has given no code. A new code from the creator clears the mark. Needs a member who reviews
+  /// content. Moves no money.
+  ///
+  /// Operation `publications.ad_code.mark_used`; audience business; scope `publications:write`; supports dry run.
+  public func markUsed(id: String, _ params: PublicationsAdCodeMarkUsedParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> PublicationsAdCodeMarkUsedData {
+    return try await client.call("publications.ad_code.mark_used", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
+  }
+}
+
+/// `publications.views.*`
+public struct PublicationsViewsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Approve a clip's views so they earn
+  ///
+  /// For a campaign whose `config.controls` hold a creator's views for review (`views: review`): lets the clip's
+  /// views up to `views` earn (all it has now when absent) and settles it. `approvedViews` on the publication is
+  /// what was approved; views beyond it wait for the next approval. On a clip whose views are not held this
+  /// changes nothing.
+  ///
+  /// Operation `publications.views.approve`; audience business; scope `publications:write`, `money:write`; moves
+  /// money (also needs `money:write`); supports dry run.
+  public func approve(id: String, _ params: PublicationsViewsApproveParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> PublicationsViewsApproveData {
+    return try await client.call("publications.views.approve", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -822,9 +1116,9 @@ public struct PublicationsMetricsResource: Sendable {
   /// token's daily cap; passing it undoes the call.
   ///
   /// Operation `publications.metrics.record`; audience business; scope `publications:write`, `money:write`; moves
-  /// money (also needs `money:write`).
-  public func record(id: String, _ params: PublicationsMetricsRecordParams, options: RequestOptions = .init()) async throws -> PublicationsMetricsRecordData {
-    return try await client.call("publications.metrics.record", path: ["id": id], body: params, options: options).data()
+  /// money (also needs `money:write`); supports dry run.
+  public func record(id: String, _ params: PublicationsMetricsRecordParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> PublicationsMetricsRecordData {
+    return try await client.call("publications.metrics.record", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1008,9 +1302,9 @@ public struct DisputesResource: Sendable {
   /// rule_violation). The platform's team decides and both sides see the decision; no money moves by opening a
   /// dispute. One open dispute per record: a second answers 409.
   ///
-  /// Operation `disputes.open`; audience business; scope `finance:write`.
-  public func `open`(_ params: DisputesOpenParams, options: RequestOptions = .init()) async throws -> Dispute {
-    return try await client.call("disputes.open", body: params, options: options).data()
+  /// Operation `disputes.open`; audience business; scope `finance:write`; supports dry run.
+  public func `open`(_ params: DisputesOpenParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Dispute {
+    return try await client.call("disputes.open", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// One dispute
@@ -1036,6 +1330,10 @@ public struct AnalyticsResource: Sendable {
 public struct AnalyticsCampaignResource: Sendable {
   let client: ClickAmbassadorClient
 
+  public var funnel: AnalyticsCampaignFunnelResource { AnalyticsCampaignFunnelResource(client: client) }
+
+  public var clips: AnalyticsCampaignClipsResource { AnalyticsCampaignClipsResource(client: client) }
+
   /// Campaign analytics
   ///
   /// Performance of one campaign over a date range: views, publications and cost per thousand views for a
@@ -1049,6 +1347,43 @@ public struct AnalyticsCampaignResource: Sendable {
     query["from"] = queryValue(from)
     query["to"] = queryValue(to)
     return try await client.call("analytics.campaign.get", path: ["id": id], query: query, options: options).data()
+  }
+}
+
+/// `analytics.campaign.funnel.*`
+public struct AnalyticsCampaignFunnelResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Funnel per creator, angle and platform, with CAC and ROAS
+  ///
+  /// The clip funnel of analytics.campaign.clips.get added up: `totals`, and one row per creator, per angle and
+  /// per platform, each most viewed first, from views to clicks, sign-ups, paying customers and revenue, with
+  /// `cacCents` (cost per paying customer) and `roas` (revenue per unit spent) where both sides are known and
+  /// null otherwise. Customers reach a clip through Click Ambassador's own attribution (a program on another
+  /// platform, reported with the click id) or, for a Referalli program, through the clip id its link carries as
+  /// the sub-ID, read back from Referalli within the hour; `customersByClip` says whether they are known yet. For
+  /// a clipping campaign with a linked referral program. Reads only.
+  ///
+  /// Operation `analytics.campaign.funnel.get`; audience business; scope `analytics:read`.
+  public func get(id: String, options: RequestOptions = .init()) async throws -> CampaignFunnel {
+    return try await client.call("analytics.campaign.funnel.get", path: ["id": id], options: options).data()
+  }
+}
+
+/// `analytics.campaign.clips.*`
+public struct AnalyticsCampaignClipsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Funnel per clip
+  ///
+  /// For a clipping campaign with a linked referral program (`config.referralCampaignId`): every clip, most
+  /// viewed first, from views to clicks on its own referral link to sign-ups, paying customers and revenue, with
+  /// its creator and angle, so cost per paying customer can be compared per clip, angle and creator. Numbers that
+  /// are not known are null; see `customersByClip`. Reads only.
+  ///
+  /// Operation `analytics.campaign.clips.get`; audience business; scope `analytics:read`.
+  public func get(id: String, options: RequestOptions = .init()) async throws -> ClipFunnel {
+    return try await client.call("analytics.campaign.clips.get", path: ["id": id], options: options).data()
   }
 }
 
@@ -1073,6 +1408,175 @@ public struct AnalyticsOrganizationResource: Sendable {
   }
 }
 
+/// `reports.*`
+public struct ReportsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  public var campaigns: ReportsCampaignsResource { ReportsCampaignsResource(client: client) }
+
+  public var settings: ReportsSettingsResource { ReportsSettingsResource(client: client) }
+
+  public var schedule: ReportsScheduleResource { ReportsScheduleResource(client: client) }
+
+  public var digest: ReportsDigestResource { ReportsDigestResource(client: client) }
+}
+
+/// `reports.campaigns.*`
+public struct ReportsCampaignsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The campaign report: spend, views, clips, creators and referral totals per campaign
+  ///
+  /// One row per published campaign over a date range (default: the last seven full days, UTC): what was charged
+  /// to its budget, views gained on verified clips, how many clips and creators, referral clicks, conversions,
+  /// attributed revenue and commission. This is the table the weekly report mails (reports.schedule.set). Send
+  /// `Accept: text/csv` for it as a CSV file. Reads only.
+  ///
+  /// Operation `reports.campaigns.get`; audience business; scope `analytics:read`; CSV through `rawRequest` with
+  /// `headers: ["Accept": "text/csv"]`.
+  public func get(from: String? = nil, to: String? = nil, options: RequestOptions = .init()) async throws -> [CampaignReportRow] {
+    var query: [String: String] = [:]
+    query["from"] = queryValue(from)
+    query["to"] = queryValue(to)
+    return try await client.call("reports.campaigns.get", query: query, options: options).data()
+  }
+}
+
+/// `reports.settings.*`
+public struct ReportsSettingsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// What the organization has scheduled: weekly report, daily digest, data push
+  ///
+  /// The weekly report's day and recipients, the daily Slack or Discord digest (which service, the hour, when it
+  /// last went out and why it last failed) and the bucket the weekly data push goes to. Secrets (the webhook
+  /// address, the bucket's secret key) are never returned. Needs a member who manages the organization. Reads
+  /// only.
+  ///
+  /// Operation `reports.settings.get`; audience business; scope `organization:read`.
+  public func get(options: RequestOptions = .init()) async throws -> ReportingSettings {
+    return try await client.call("reports.settings.get", options: options).data()
+  }
+}
+
+/// `reports.schedule.*`
+public struct ReportsScheduleResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Schedule the weekly report by email, or switch it off
+  ///
+  /// Every week on `weekday` (UTC) the recipients are mailed the organization's campaign report for the seven
+  /// days before, with a link to the same table as a CSV file (reports.campaigns.get returns it on demand).
+  /// Recipients are members of the organization; left out, the report goes to the token's holder. The first
+  /// report goes out the next time the weekday comes round; each week is sent once. `enabled: false` switches it
+  /// off. Needs a member who manages the organization. Free.
+  ///
+  /// Operation `reports.schedule.set`; audience business; scope `organization:write`; supports dry run.
+  public func set(_ params: ReportsScheduleSetParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ReportingSettings {
+    return try await client.call("reports.schedule.set", body: params, dryRun: dryRun, options: options).data()
+  }
+}
+
+/// `reports.digest.*`
+public struct ReportsDigestResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Send a daily digest to Slack or Discord, or switch it off
+  ///
+  /// Once a day, from `hourUtc` on, the last 24 hours are posted to the incoming webhook: new applications,
+  /// drafts waiting for review, spend and the clip that gained the most views. A day in which nothing happened
+  /// posts nothing; a post that fails is not repeated that day and is shown as `lastError` in
+  /// reports.settings.get. `url` must be a Slack incoming webhook (https://hooks.slack.com/services/...) or a
+  /// Discord webhook (https://discord.com/api/webhooks/...): no other address is accepted. It is stored encrypted
+  /// and never returned. `url: null` switches the digest off. Try the address with reports.digest.test. Needs a
+  /// member who manages the organization. Free.
+  ///
+  /// Operation `reports.digest.set`; audience business; scope `organization:write`; supports dry run.
+  public func set(_ params: ReportsDigestSetParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ReportingSettings {
+    return try await client.call("reports.digest.set", body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Post a test line to the digest's webhook
+  ///
+  /// Posts one line to the saved Slack or Discord webhook now, or to `url` to try an address before saving it
+  /// (same rule: Slack's or Discord's webhook host only), and answers whether it was accepted (`ok`) or what came
+  /// back (`error`). It counts as no digest and saves nothing. Answers `conflict` when no webhook is saved and
+  /// none is sent. It really posts, so there is no dry run.
+  ///
+  /// Operation `reports.digest.test`; audience business; scope `organization:write`.
+  public func test(_ params: ReportsDigestTestParams = .init(), options: RequestOptions = .init()) async throws -> ReportsDigestTestData {
+    return try await client.call("reports.digest.test", body: params, options: options).data()
+  }
+}
+
+/// `exports.*`
+public struct ExportsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  public var bucket: ExportsBucketResource { ExportsBucketResource(client: client) }
+
+  /// Export one dataset of the organization as CSV
+  ///
+  /// Every row the organization has of one kind: `publications` (each clip with views and what it earned),
+  /// `participations`, `conversions`, or `earnings` (the ledger: gross, fee and net per earning; needs the scope
+  /// finance:read and the finance.manage permission). Ids are stable, money is integer cents, times are ISO 8601
+  /// UTC. Send `Accept: text/csv` for the file itself; otherwise the same text arrives as `csv`. For a download
+  /// address instead, or a push to your own bucket, see exports.create. Reads only.
+  ///
+  /// Operation `exports.get`; audience business; scope `analytics:read`; CSV through `rawRequest` with `headers:
+  /// ["Accept": "text/csv"]`.
+  public func get(dataset: String, options: RequestOptions = .init()) async throws -> DatasetExport {
+    return try await client.call("exports.get", path: ["dataset": dataset], options: options).data()
+  }
+
+  /// Export datasets as download links, or push them to the organization's bucket now
+  ///
+  /// Needs a member who manages the organization. `destination: "link"` (default) writes each chosen dataset to
+  /// Click Ambassador's file storage and answers one download address per file, good for 15 minutes
+  /// (`unsupported` on a server without file storage: use exports.get). `destination: "bucket"` writes all four
+  /// datasets to the bucket saved with exports.bucket.set, as `<prefix>/<Monday of this week>/<dataset>.csv`,
+  /// replacing an earlier push of the week: the same push that runs by itself every week; it answers `conflict`
+  /// without a saved bucket. `earnings` needs the scope finance:read and the finance.manage permission. Files are
+  /// written for real, so there is no dry run. Direct delivery to BigQuery is not offered: load the CSV files
+  /// from your bucket.
+  ///
+  /// Operation `exports.create`; audience business; scope `analytics:read`.
+  public func create(_ params: ExportsCreateParams = .init(), options: RequestOptions = .init()) async throws -> ExportResult {
+    return try await client.call("exports.create", body: params, options: options).data()
+  }
+}
+
+/// `exports.bucket.*`
+public struct ExportsBucketResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Save the organization's own bucket for the weekly data push
+  ///
+  /// Every week (from Monday, UTC) the four datasets of exports.get are written to this S3-compatible bucket
+  /// (Amazon S3, Cloudflare R2, MinIO and the like), as `<prefix>/<Monday>/<dataset>.csv`. The endpoint is a
+  /// public https address; the key needs permission to put objects under the prefix and nothing else. The secret
+  /// key is stored encrypted and never returned; leave it out to keep the saved one. Saving does not contact the
+  /// bucket: exports.create with `destination: "bucket"` pushes now and proves the settings. A push that fails is
+  /// told to the organization's managers and shown as `lastError`. Needs a member who manages the organization.
+  /// Free.
+  ///
+  /// Operation `exports.bucket.set`; audience business; scope `organization:write`; supports dry run.
+  public func set(_ params: ExportsBucketSetParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ReportingSettings {
+    return try await client.call("exports.bucket.set", body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Forget the organization's bucket and stop the weekly push
+  ///
+  /// Deletes the saved bucket settings and its secret key. Nothing more is pushed; files already in the bucket
+  /// are not touched.
+  ///
+  /// Operation `exports.bucket.remove`; audience business; scope `organization:write`; destructive; supports dry
+  /// run.
+  public func remove(dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ReportingSettings {
+    return try await client.call("exports.bucket.remove", dryRun: dryRun, options: options).data()
+  }
+}
+
 /// `creators.*`
 public struct CreatorsResource: Sendable {
   let client: ClickAmbassadorClient
@@ -1090,7 +1594,7 @@ public struct CreatorsResource: Sendable {
   /// with `page` and `pageSize`. Reads only; use invitations.create to invite the ones found.
   ///
   /// Operation `creators.search`; audience business; scope `creators:read`.
-  public func search(platform: String? = nil, username: String? = nil, category: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedFollowersOnly: Bool? = nil, country: String? = nil, audienceCountry: String? = nil, minAudiencePercent: Int? = nil, language: String? = nil, verified: Bool? = nil, minVerifiedViews: Int? = nil, minCompletedCampaigns: Int? = nil, page: Int? = nil, pageSize: Int? = nil, options: RequestOptions = .init()) async throws -> Page<CreatorSearchResult> {
+  public func search(platform: String? = nil, username: String? = nil, category: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedFollowersOnly: Bool? = nil, country: String? = nil, audienceCountry: String? = nil, minAudiencePercent: Int? = nil, verifiedAudience: Bool? = nil, language: String? = nil, verified: Bool? = nil, minVerifiedViews: Int? = nil, minCompletedCampaigns: Int? = nil, page: Int? = nil, pageSize: Int? = nil, options: RequestOptions = .init()) async throws -> Page<CreatorSearchResult> {
     var query: [String: String] = [:]
     query["platform"] = queryValue(platform)
     query["username"] = queryValue(username)
@@ -1101,6 +1605,7 @@ public struct CreatorsResource: Sendable {
     query["country"] = queryValue(country)
     query["audienceCountry"] = queryValue(audienceCountry)
     query["minAudiencePercent"] = queryValue(minAudiencePercent)
+    query["verifiedAudience"] = queryValue(verifiedAudience)
     query["language"] = queryValue(language)
     query["verified"] = queryValue(verified)
     query["minVerifiedViews"] = queryValue(minVerifiedViews)
@@ -1111,7 +1616,7 @@ public struct CreatorsResource: Sendable {
   }
 
   /// Every item of `search`, page after page, starting at the given position.
-  public func searchAll(platform: String? = nil, username: String? = nil, category: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedFollowersOnly: Bool? = nil, country: String? = nil, audienceCountry: String? = nil, minAudiencePercent: Int? = nil, language: String? = nil, verified: Bool? = nil, minVerifiedViews: Int? = nil, minCompletedCampaigns: Int? = nil, page: Int? = nil, pageSize: Int? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<CreatorSearchResult, Error> {
+  public func searchAll(platform: String? = nil, username: String? = nil, category: String? = nil, minFollowers: Int? = nil, maxFollowers: Int? = nil, verifiedFollowersOnly: Bool? = nil, country: String? = nil, audienceCountry: String? = nil, minAudiencePercent: Int? = nil, verifiedAudience: Bool? = nil, language: String? = nil, verified: Bool? = nil, minVerifiedViews: Int? = nil, minCompletedCampaigns: Int? = nil, page: Int? = nil, pageSize: Int? = nil, options: RequestOptions = .init()) -> AsyncThrowingStream<CreatorSearchResult, Error> {
     var query: [String: String] = [:]
     query["platform"] = queryValue(platform)
     query["username"] = queryValue(username)
@@ -1122,6 +1627,7 @@ public struct CreatorsResource: Sendable {
     query["country"] = queryValue(country)
     query["audienceCountry"] = queryValue(audienceCountry)
     query["minAudiencePercent"] = queryValue(minAudiencePercent)
+    query["verifiedAudience"] = queryValue(verifiedAudience)
     query["language"] = queryValue(language)
     query["verified"] = queryValue(verified)
     query["minVerifiedViews"] = queryValue(minVerifiedViews)
@@ -1149,9 +1655,55 @@ public struct CreatorsResource: Sendable {
   /// Puts the creator on the organization's Saved list (created on first use) or takes them off it. Saving also
   /// starts the organization's record of the creator as a prospect. Free.
   ///
-  /// Operation `creators.save`; audience business; scope `creators:write`.
-  public func save(creatorId: String, _ params: CreatorsSaveParams, options: RequestOptions = .init()) async throws -> CreatorsSaveData {
-    return try await client.call("creators.save", path: ["creatorId": creatorId], body: params, options: options).data()
+  /// Operation `creators.save`; audience business; scope `creators:write`; supports dry run.
+  public func save(creatorId: String, _ params: CreatorsSaveParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorsSaveData {
+    return try await client.call("creators.save", path: ["creatorId": creatorId], body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Creators like @x
+  ///
+  /// Ranks the directory by likeness to one creator, named by `creatorId` or by `handle` (their username here or
+  /// a social handle). `similarity` is 0 to 100, the points earned as a percent of the points possible, from what
+  /// Click Ambassador holds: shared categories (30), shared platforms (15), the same follower band by their
+  /// largest known count (20), the same level (10), and, only when both creators' audience figures were read from
+  /// the platform's own analytics, the overlap of their audience countries (15), the same largest age group (5)
+  /// and the share of women (5). A part that cannot be compared has max 0. It does not look at the content of
+  /// their videos or at engagement: we hold neither. Creators with nothing in common are left out. Reads only.
+  ///
+  /// Operation `creators.similar`; audience business; scope `creators:read`.
+  public func similar(creatorId: String? = nil, handle: String? = nil, limit: Int? = nil, options: RequestOptions = .init()) async throws -> CreatorsSimilarData {
+    var query: [String: String] = [:]
+    query["creatorId"] = queryValue(creatorId)
+    query["handle"] = queryValue(handle)
+    query["limit"] = queryValue(limit)
+    return try await client.call("creators.similar", query: query, options: options).data()
+  }
+
+  /// Export the organization's creator records as CSV
+  ///
+  /// Every creator the organization tracks, one row each: username, displayName, platform and handle of their
+  /// largest account, pipelineStatus, tags (separated by semicolons), notes, source, preferredCompensation, owner
+  /// (the member's email) and one column per custom field. The `email` column is for importing and is always
+  /// empty: a creator's address is not given out. Send `Accept: text/csv` for the file itself; otherwise the text
+  /// comes in `data.csv`. Reads only.
+  ///
+  /// Operation `creators.export`; audience business; scope `creators:read`.
+  public func export(options: RequestOptions = .init()) async throws -> CreatorsExportData {
+    return try await client.call("creators.export", options: options).data()
+  }
+
+  /// Update the organization's creator records from CSV
+  ///
+  /// Takes CSV text with a header row: the columns of creators.export, any subset in any order. Each row is
+  /// matched to a creator already on Click Ambassador by `platform` and `handle`, else by `username`, else by
+  /// `email`; a row that matches nobody is listed in `unmatched` and nothing is created for it (no accounts, no
+  /// invitations: use invitations.create with emails or handles for people who are not here yet). Empty cells
+  /// change nothing; `tags` replace the creator's tags; `owner` is a member's email. Up to 2,000 rows and 900 KB
+  /// per call. Private to the organization. Free.
+  ///
+  /// Operation `creators.import`; audience business; scope `creators:write`; supports dry run.
+  public func `import`(_ params: CreatorsImportParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorsImportData {
+    return try await client.call("creators.import", body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1161,13 +1713,13 @@ public struct CreatorsNotesResource: Sendable {
 
   /// Edit the organization's private notes about a creator
   ///
-  /// Sets notes, tags, where the creator was found and the pay they prefer. Only the fields sent change; the
-  /// first call starts the organization's record of the creator as a prospect. The creator never sees any of it.
-  /// Free.
+  /// Sets notes, tags, where the creator was found, the pay they prefer, the member who owns the relationship and
+  /// the values of your custom fields (creator_fields.set defines them). Only the fields sent change; the first
+  /// call starts the organization's record of the creator as a prospect. The creator never sees any of it. Free.
   ///
-  /// Operation `creators.notes.update`; audience business; scope `creators:write`.
-  public func update(creatorId: String, _ params: CreatorsNotesUpdateParams = .init(), options: RequestOptions = .init()) async throws -> CreatorRelationship {
-    return try await client.call("creators.notes.update", path: ["creatorId": creatorId], body: params, options: options).data()
+  /// Operation `creators.notes.update`; audience business; scope `creators:write`; supports dry run.
+  public func update(creatorId: String, _ params: CreatorsNotesUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorRelationship {
+    return try await client.call("creators.notes.update", path: ["creatorId": creatorId], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1180,9 +1732,9 @@ public struct CreatorsPipelineResource: Sendable {
   /// Sets where the creator stands in this organization's recruiting pipeline, forwards or backwards.
   /// Invitations, applications and approvals also advance it on their own. Private to the organization. Free.
   ///
-  /// Operation `creators.pipeline.set`; audience business; scope `creators:write`.
-  public func set(creatorId: String, _ params: CreatorsPipelineSetParams, options: RequestOptions = .init()) async throws -> CreatorRelationship {
-    return try await client.call("creators.pipeline.set", path: ["creatorId": creatorId], body: params, options: options).data()
+  /// Operation `creators.pipeline.set`; audience business; scope `creators:write`; supports dry run.
+  public func set(creatorId: String, _ params: CreatorsPipelineSetParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorRelationship {
+    return try await client.call("creators.pipeline.set", path: ["creatorId": creatorId], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1236,9 +1788,9 @@ public struct CreatorListsResource: Sendable {
   /// Makes an empty named list to collect creators in, for example a shortlist to invite together (read its
   /// members and pass their ids to invitations.create). Free.
   ///
-  /// Operation `creator_lists.create`; audience business; scope `creators:write`.
-  public func create(_ params: CreatorListsCreateParams, options: RequestOptions = .init()) async throws -> CreatorList {
-    return try await client.call("creator_lists.create", body: params, options: options).data()
+  /// Operation `creator_lists.create`; audience business; scope `creators:write`; supports dry run.
+  public func create(_ params: CreatorListsCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorList {
+    return try await client.call("creator_lists.create", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// A creator list with its members
@@ -1255,9 +1807,9 @@ public struct CreatorListsResource: Sendable {
   ///
   /// Changes the list's name; its members stay.
   ///
-  /// Operation `creator_lists.rename`; audience business; scope `creators:write`.
-  public func rename(id: String, _ params: CreatorListsRenameParams, options: RequestOptions = .init()) async throws -> CreatorList {
-    return try await client.call("creator_lists.rename", path: ["id": id], body: params, options: options).data()
+  /// Operation `creator_lists.rename`; audience business; scope `creators:write`; supports dry run.
+  public func rename(id: String, _ params: CreatorListsRenameParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorList {
+    return try await client.call("creator_lists.rename", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Delete a creator list
@@ -1265,9 +1817,9 @@ public struct CreatorListsResource: Sendable {
   /// Removes the list and its memberships for good. The creators themselves, and the organization's notes and
   /// pipeline status for them, stay.
   ///
-  /// Operation `creator_lists.delete`; audience business; scope `creators:write`; destructive.
-  public func delete(id: String, options: RequestOptions = .init()) async throws -> CreatorListsDeleteData {
-    return try await client.call("creator_lists.delete", path: ["id": id], options: options).data()
+  /// Operation `creator_lists.delete`; audience business; scope `creators:write`; destructive; supports dry run.
+  public func delete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorListsDeleteData {
+    return try await client.call("creator_lists.delete", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1280,18 +1832,19 @@ public struct CreatorListsMembersResource: Sendable {
   /// Puts the creator on the list; adding one who is already there changes nothing. Also starts the
   /// organization's record of the creator as a prospect. Free.
   ///
-  /// Operation `creator_lists.members.add`; audience business; scope `creators:write`.
-  public func add(id: String, creatorId: String, options: RequestOptions = .init()) async throws -> CreatorListsMembersAddData {
-    return try await client.call("creator_lists.members.add", path: ["id": id, "creatorId": creatorId], options: options).data()
+  /// Operation `creator_lists.members.add`; audience business; scope `creators:write`; supports dry run.
+  public func add(id: String, creatorId: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorListsMembersAddData {
+    return try await client.call("creator_lists.members.add", path: ["id": id, "creatorId": creatorId], dryRun: dryRun, options: options).data()
   }
 
   /// Remove a creator from a list
   ///
   /// Takes the creator off the list. Their notes and pipeline status stay.
   ///
-  /// Operation `creator_lists.members.remove`; audience business; scope `creators:write`; destructive.
-  public func remove(id: String, creatorId: String, options: RequestOptions = .init()) async throws -> CreatorListsMembersRemoveData {
-    return try await client.call("creator_lists.members.remove", path: ["id": id, "creatorId": creatorId], options: options).data()
+  /// Operation `creator_lists.members.remove`; audience business; scope `creators:write`; destructive; supports
+  /// dry run.
+  public func remove(id: String, creatorId: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorListsMembersRemoveData {
+    return try await client.call("creator_lists.members.remove", path: ["id": id, "creatorId": creatorId], dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1316,9 +1869,9 @@ public struct SavedSearchesResource: Sendable {
   /// Stores a set of creator-search filters under a name, optionally with notifications when new creators match
   /// (checked about hourly). A member keeps at most 20 saved searches. Free.
   ///
-  /// Operation `saved_searches.create`; audience business; scope `creators:write`.
-  public func create(_ params: SavedSearchesCreateParams, options: RequestOptions = .init()) async throws -> SavedSearch {
-    return try await client.call("saved_searches.create", body: params, options: options).data()
+  /// Operation `saved_searches.create`; audience business; scope `creators:write`; supports dry run.
+  public func create(_ params: SavedSearchesCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> SavedSearch {
+    return try await client.call("saved_searches.create", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Turn a saved search's notifications on or off
@@ -1326,18 +1879,95 @@ public struct SavedSearchesResource: Sendable {
   /// Switches whether the member is told about new matches. Turning it on starts from now: nothing published
   /// before is announced.
   ///
-  /// Operation `saved_searches.update`; audience business; scope `creators:write`.
-  public func update(id: String, _ params: SavedSearchesUpdateParams, options: RequestOptions = .init()) async throws -> SavedSearch {
-    return try await client.call("saved_searches.update", path: ["id": id], body: params, options: options).data()
+  /// Operation `saved_searches.update`; audience business; scope `creators:write`; supports dry run.
+  public func update(id: String, _ params: SavedSearchesUpdateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> SavedSearch {
+    return try await client.call("saved_searches.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Delete a saved search
   ///
   /// Removes the stored search and its notifications for good.
   ///
-  /// Operation `saved_searches.delete`; audience business; scope `creators:write`; destructive.
-  public func delete(id: String, options: RequestOptions = .init()) async throws -> SavedSearchesDeleteData {
-    return try await client.call("saved_searches.delete", path: ["id": id], options: options).data()
+  /// Operation `saved_searches.delete`; audience business; scope `creators:write`; destructive; supports dry run.
+  public func delete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> SavedSearchesDeleteData {
+    return try await client.call("saved_searches.delete", path: ["id": id], dryRun: dryRun, options: options).data()
+  }
+}
+
+/// `creator_fields.*`
+public struct CreatorFieldsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The organization's custom fields on creators
+  ///
+  /// The fields your organization added to its own records about creators (up to 20), each text, number or date.
+  /// Their values are on creators.get under `customFields`, by field id. Reads only.
+  ///
+  /// Operation `creator_fields.list`; audience business; scope `creators:read`.
+  public func list(options: RequestOptions = .init()) async throws -> [CreatorField] {
+    return try await client.call("creator_fields.list", options: options).data()
+  }
+
+  /// Replace the organization's custom fields on creators
+  ///
+  /// Sets the whole list of field definitions. Send a field with its `id` to keep it (and its values) under a new
+  /// label; leave `id` out to add one. A field left out is removed and its values are no longer shown. Labels
+  /// must differ: they are the column names of the CSV export and import. Private to the organization; creators
+  /// never see these. Free.
+  ///
+  /// Operation `creator_fields.set`; audience business; scope `creators:write`; destructive; supports dry run.
+  public func set(_ params: CreatorFieldsSetParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> [CreatorField] {
+    return try await client.call("creator_fields.set", body: params, dryRun: dryRun, options: options).data()
+  }
+}
+
+/// `creator_tasks.*`
+public struct CreatorTasksResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The organization's tasks about creators
+  ///
+  /// To-dos your team keeps on creators, soonest due first and undated last, each with the creator's name. Filter
+  /// to one creator or to the ones still open. Reads only.
+  ///
+  /// Operation `creator_tasks.list`; audience business; scope `creators:read`.
+  public func list(creatorId: String? = nil, `open`: Bool? = nil, options: RequestOptions = .init()) async throws -> [CreatorTaskWithCreator] {
+    var query: [String: String] = [:]
+    query["creatorId"] = queryValue(creatorId)
+    query["open"] = queryValue(`open`)
+    return try await client.call("creator_tasks.list", query: query, options: options).data()
+  }
+
+  /// Add a task about a creator
+  ///
+  /// Records something a member has to do about a creator, with an optional due time. When it falls due and is
+  /// not done, the assignee (the token holder when nobody is assigned) gets one notification and email. Starts
+  /// the organization's record of the creator as a prospect when there is none. Private to the organization.
+  /// Free.
+  ///
+  /// Operation `creator_tasks.create`; audience business; scope `creators:write`; supports dry run.
+  public func create(_ params: CreatorTasksCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorTask {
+    return try await client.call("creator_tasks.create", body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Edit a task, or mark it done
+  ///
+  /// Changes the title, due time or assignee, or sets `done`. Only the fields sent change. A new due time is
+  /// reminded about again; a done task never is.
+  ///
+  /// Operation `creator_tasks.update`; audience business; scope `creators:write`; supports dry run.
+  public func update(id: String, _ params: CreatorTasksUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorTask {
+    return try await client.call("creator_tasks.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Delete a task
+  ///
+  /// Removes one of the organization's tasks about a creator for good, done or not; no reminder is sent for it
+  /// afterwards. To keep it as history, mark it done with creator_tasks.update instead.
+  ///
+  /// Operation `creator_tasks.delete`; audience business; scope `creators:write`; destructive; supports dry run.
+  public func delete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CreatorTasksDeleteData {
+    return try await client.call("creator_tasks.delete", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1366,9 +1996,9 @@ public struct RulesResource: Sendable {
   /// changing such a rule needs the scope `money:write` and `bonusCents` within the token's daily cap. The other
   /// triggers only notify. View-based triggers are for clipping campaigns.
   ///
-  /// Operation `rules.create`; audience business; scope `campaigns:write`.
-  public func create(_ params: RulesCreateParams, options: RequestOptions = .init()) async throws -> AutomationRule {
-    return try await client.call("rules.create", body: params, options: options).data()
+  /// Operation `rules.create`; audience business; scope `campaigns:write`; supports dry run.
+  public func create(_ params: RulesCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> AutomationRule {
+    return try await client.call("rules.create", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Switch a rule on or off, or change its settings
@@ -1377,9 +2007,9 @@ public struct RulesResource: Sendable {
   /// switched-off rule does nothing until switched on again. Thresholds already announced are not announced
   /// again.
   ///
-  /// Operation `rules.update`; audience business; scope `campaigns:write`.
-  public func update(id: String, _ params: RulesUpdateParams = .init(), options: RequestOptions = .init()) async throws -> AutomationRule {
-    return try await client.call("rules.update", path: ["id": id], body: params, options: options).data()
+  /// Operation `rules.update`; audience business; scope `campaigns:write`; supports dry run.
+  public func update(id: String, _ params: RulesUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> AutomationRule {
+    return try await client.call("rules.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Delete an automation rule
@@ -1387,9 +2017,9 @@ public struct RulesResource: Sendable {
   /// Removes the rule for good; it stops acting at once. What it already did (approvals, bonuses) stays. To pause
   /// a rule instead, use rules.update with enabled false.
   ///
-  /// Operation `rules.delete`; audience business; scope `campaigns:write`; destructive.
-  public func delete(id: String, options: RequestOptions = .init()) async throws -> RulesDeleteData {
-    return try await client.call("rules.delete", path: ["id": id], options: options).data()
+  /// Operation `rules.delete`; audience business; scope `campaigns:write`; destructive; supports dry run.
+  public func delete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> RulesDeleteData {
+    return try await client.call("rules.delete", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1429,18 +2059,18 @@ public struct WebhooksResource: Sendable {
   /// true resumes it and starts its failure count again. An address is paused by itself after 25 failed attempts
   /// in a row (`disabledAt`, `disabledReason`); events that happened while it was paused are not sent later.
   ///
-  /// Operation `webhooks.update`; audience business; scope `organization:write`.
-  public func update(id: String, _ params: WebhooksUpdateParams = .init(), options: RequestOptions = .init()) async throws -> WebhooksUpdateData {
-    return try await client.call("webhooks.update", path: ["id": id], body: params, options: options).data()
+  /// Operation `webhooks.update`; audience business; scope `organization:write`; supports dry run.
+  public func update(id: String, _ params: WebhooksUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> WebhooksUpdateData {
+    return try await client.call("webhooks.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Stop sending events to an address
   ///
   /// Removes the address; events already queued for it are dropped. 404 when it is not the organization's.
   ///
-  /// Operation `webhooks.delete`; audience business; scope `organization:write`; destructive.
-  public func delete(id: String, options: RequestOptions = .init()) async throws -> WebhooksDeleteData {
-    return try await client.call("webhooks.delete", path: ["id": id], options: options).data()
+  /// Operation `webhooks.delete`; audience business; scope `organization:write`; destructive; supports dry run.
+  public func delete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> WebhooksDeleteData {
+    return try await client.call("webhooks.delete", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 
   /// Replace a webhook address's signing secret
@@ -1589,6 +2219,7 @@ public struct AssetsResource: Sendable {
   ///
   /// Files and copy the organization gives creators to work with (videos, images, logos, captions), newest first.
   /// Without a filter: everything. `campaignId`: one campaign's assets. `library=true`: only assets not tied to a
+  /// campaign. An asset with `angleId` or `platform` belongs to the kit of that angle or platform of its
   /// campaign. Reads only.
   ///
   /// Operation `assets.list`; audience business; scope `content:read`.
@@ -1617,9 +2248,9 @@ public struct AssetsResource: Sendable {
   /// access see it at once. The asset is linked by URL; to store the file here first, see assets.upload_url.
   /// Free.
   ///
-  /// Operation `assets.create`; audience business; scope `content:write`.
-  public func create(_ params: AssetsCreateParams, options: RequestOptions = .init()) async throws -> Asset {
-    return try await client.call("assets.create", body: params, options: options).data()
+  /// Operation `assets.create`; audience business; scope `content:write`; supports dry run.
+  public func create(_ params: AssetsCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Asset {
+    return try await client.call("assets.create", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Get an address to upload a file to
@@ -1639,9 +2270,9 @@ public struct AssetsResource: Sendable {
   /// Changes the fields sent and leaves the rest. Setting `campaignId` moves the asset between the library (null)
   /// and a campaign of this organization.
   ///
-  /// Operation `assets.update`; audience business; scope `content:write`.
-  public func update(id: String, _ params: AssetsUpdateParams = .init(), options: RequestOptions = .init()) async throws -> Asset {
-    return try await client.call("assets.update", path: ["id": id], body: params, options: options).data()
+  /// Operation `assets.update`; audience business; scope `content:write`; supports dry run.
+  public func update(id: String, _ params: AssetsUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Asset {
+    return try await client.call("assets.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Delete an asset
@@ -1649,9 +2280,9 @@ public struct AssetsResource: Sendable {
   /// Removes the asset from the library and from its campaign; creators can no longer open it here. The file at
   /// its address is not touched. Cannot be undone.
   ///
-  /// Operation `assets.delete`; audience business; scope `content:write`; destructive.
-  public func delete(id: String, options: RequestOptions = .init()) async throws -> AssetsDeleteData {
-    return try await client.call("assets.delete", path: ["id": id], options: options).data()
+  /// Operation `assets.delete`; audience business; scope `content:write`; destructive; supports dry run.
+  public func delete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> AssetsDeleteData {
+    return try await client.call("assets.delete", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1680,9 +2311,9 @@ public struct ConversationsResource: Sendable {
   /// creator takes part in, an invitation or application of theirs, or an order from them. Nothing is sent and
   /// the creator sees nothing until messages.send. Free.
   ///
-  /// Operation `conversations.start`; audience business; scope `messages:write`.
-  public func start(_ params: ConversationsStartParams, options: RequestOptions = .init()) async throws -> Conversation {
-    return try await client.call("conversations.start", body: params, options: options).data()
+  /// Operation `conversations.start`; audience business; scope `messages:write`; supports dry run.
+  public func start(_ params: ConversationsStartParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Conversation {
+    return try await client.call("conversations.start", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// A conversation with its messages
@@ -1703,9 +2334,9 @@ public struct ConversationsResource: Sendable {
   /// Records that the token holder has read the thread up to now and clears its message notifications. Read state
   /// is per member: colleagues still see it unread. Free.
   ///
-  /// Operation `conversations.mark_read`; audience business; scope `messages:write`.
-  public func markRead(id: String, options: RequestOptions = .init()) async throws -> ConversationsMarkReadData {
-    return try await client.call("conversations.mark_read", path: ["id": id], options: options).data()
+  /// Operation `conversations.mark_read`; audience business; scope `messages:write`; supports dry run.
+  public func markRead(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ConversationsMarkReadData {
+    return try await client.call("conversations.mark_read", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 
   /// Block or unblock the creator
@@ -1714,9 +2345,9 @@ public struct ConversationsResource: Sendable {
   /// what was sent), and the organization cannot write to them until it unblocks. Reversible with `blocked`
   /// false.
   ///
-  /// Operation `conversations.block`; audience business; scope `messages:write`.
-  public func block(id: String, _ params: ConversationsBlockParams, options: RequestOptions = .init()) async throws -> ConversationsBlockData {
-    return try await client.call("conversations.block", path: ["id": id], body: params, options: options).data()
+  /// Operation `conversations.block`; audience business; scope `messages:write`; supports dry run.
+  public func block(id: String, _ params: ConversationsBlockParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ConversationsBlockData {
+    return try await client.call("conversations.block", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Report a conversation to the platform's moderators
@@ -1724,9 +2355,9 @@ public struct ConversationsResource: Sendable {
   /// Flags the thread for the platform's team, who will read it. Use it for abuse, spam or attempts to move
   /// payment off the platform. The creator is not told. A new report reopens one that was resolved.
   ///
-  /// Operation `conversations.report`; audience business; scope `messages:write`.
-  public func report(id: String, _ params: ConversationsReportParams, options: RequestOptions = .init()) async throws -> ConversationsReportData {
-    return try await client.call("conversations.report", path: ["id": id], body: params, options: options).data()
+  /// Operation `conversations.report`; audience business; scope `messages:write`; supports dry run.
+  public func report(id: String, _ params: ConversationsReportParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ConversationsReportData {
+    return try await client.call("conversations.report", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1765,9 +2396,9 @@ public struct RepliesResource: Sendable {
   ///
   /// Stores a reusable message text for the whole organization. At most 30: delete one first when full. Free.
   ///
-  /// Operation `replies.create`; audience business; scope `organization:write`.
-  public func create(_ params: RepliesCreateParams, options: RequestOptions = .init()) async throws -> [SavedReply] {
-    return try await client.call("replies.create", body: params, options: options).data()
+  /// Operation `replies.create`; audience business; scope `organization:write`; supports dry run.
+  public func create(_ params: RepliesCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> [SavedReply] {
+    return try await client.call("replies.create", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Replace a saved reply
@@ -1775,9 +2406,9 @@ public struct RepliesResource: Sendable {
   /// Replaces the title and body of the saved reply with this id (creates it when the id is unknown). Returns
   /// every saved reply.
   ///
-  /// Operation `replies.update`; audience business; scope `organization:write`.
-  public func update(replyId: String, _ params: RepliesUpdateParams, options: RequestOptions = .init()) async throws -> [SavedReply] {
-    return try await client.call("replies.update", path: ["replyId": replyId], body: params, options: options).data()
+  /// Operation `replies.update`; audience business; scope `organization:write`; supports dry run.
+  public func update(replyId: String, _ params: RepliesUpdateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> [SavedReply] {
+    return try await client.call("replies.update", path: ["replyId": replyId], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Delete a saved reply
@@ -1785,9 +2416,9 @@ public struct RepliesResource: Sendable {
   /// Removes the saved reply for the whole organization. Messages already sent with it are untouched. Returns the
   /// replies that remain.
   ///
-  /// Operation `replies.delete`; audience business; scope `organization:write`; destructive.
-  public func delete(replyId: String, options: RequestOptions = .init()) async throws -> [SavedReply] {
-    return try await client.call("replies.delete", path: ["replyId": replyId], options: options).data()
+  /// Operation `replies.delete`; audience business; scope `organization:write`; destructive; supports dry run.
+  public func delete(replyId: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> [SavedReply] {
+    return try await client.call("replies.delete", path: ["replyId": replyId], dryRun: dryRun, options: options).data()
   }
 }
 
@@ -1933,9 +2564,9 @@ public struct OrdersResource: Sendable {
   /// revisions the package includes; when none are left the call answers 409 and the choice is to approve or to
   /// contact the creator. Free.
   ///
-  /// Operation `orders.request_revision`; audience business; scope `orders:write`.
-  public func requestRevision(id: String, _ params: OrdersRequestRevisionParams, options: RequestOptions = .init()) async throws -> Order {
-    return try await client.call("orders.request_revision", path: ["id": id], body: params, options: options).data()
+  /// Operation `orders.request_revision`; audience business; scope `orders:write`; supports dry run.
+  public func requestRevision(id: String, _ params: OrdersRequestRevisionParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Order {
+    return try await client.call("orders.request_revision", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Cancel an order before it is delivered
@@ -1973,9 +2604,9 @@ public struct ReviewsResource: Sendable {
   /// days, so neither side can answer the other's rating; it cannot be edited afterwards. `privateNote` goes to
   /// the platform only. A second review of the same work answers 409.
   ///
-  /// Operation `reviews.create`; audience business; scope `reviews:write`.
-  public func create(_ params: ReviewsCreateParams, options: RequestOptions = .init()) async throws -> Review {
-    return try await client.call("reviews.create", body: params, options: options).data()
+  /// Operation `reviews.create`; audience business; scope `reviews:write`; supports dry run.
+  public func create(_ params: ReviewsCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Review {
+    return try await client.call("reviews.create", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Report a review about the organization
@@ -1983,9 +2614,9 @@ public struct ReviewsResource: Sendable {
   /// Flags a review a creator wrote about the organization for the platform's team, with the reason. The review
   /// stays visible until an administrator decides. Needs a member who manages the organization.
   ///
-  /// Operation `reviews.report`; audience business; scope `reviews:write`.
-  public func report(id: String, _ params: ReviewsReportParams, options: RequestOptions = .init()) async throws -> ReviewsReportData {
-    return try await client.call("reviews.report", path: ["id": id], body: params, options: options).data()
+  /// Operation `reviews.report`; audience business; scope `reviews:write`; supports dry run.
+  public func report(id: String, _ params: ReviewsReportParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> ReviewsReportData {
+    return try await client.call("reviews.report", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -2011,9 +2642,9 @@ public struct NotificationsResource: Sendable {
   /// Marks the given notifications read, or every unread business notification of the token holder when `ids` is
   /// absent. Returns how many changed. Free.
   ///
-  /// Operation `notifications.mark_read`; audience business; scope `notifications:write`.
-  public func markRead(_ params: NotificationsMarkReadParams = .init(), options: RequestOptions = .init()) async throws -> NotificationsMarkReadData {
-    return try await client.call("notifications.mark_read", body: params, options: options).data()
+  /// Operation `notifications.mark_read`; audience business; scope `notifications:write`; supports dry run.
+  public func markRead(_ params: NotificationsMarkReadParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> NotificationsMarkReadData {
+    return try await client.call("notifications.mark_read", body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -2023,6 +2654,8 @@ public struct OrganizationResource: Sendable {
 
   public var page: OrganizationPageResource { OrganizationPageResource(client: client) }
 
+  public var verification: OrganizationVerificationResource { OrganizationVerificationResource(client: client) }
+
   public var campaignDefaults: OrganizationCampaignDefaultsResource { OrganizationCampaignDefaultsResource(client: client) }
 
   public var aiKey: OrganizationAiKeyResource { OrganizationAiKeyResource(client: client) }
@@ -2030,8 +2663,9 @@ public struct OrganizationResource: Sendable {
   /// The token's organization
   ///
   /// The organization's profile and public company page (tagline, cover, accent colour, links, featured
-  /// campaign), its platform fee in basis points when it has its own, whether it is verified or suspended, the
-  /// token holder's role and its public rating. Reads only.
+  /// campaigns, and `page`: its sections, media, theme, sharing and brand guidelines), its `verification`
+  /// (status, method and when), its platform fee in basis points when it has its own, whether it is verified or
+  /// suspended, the token holder's role and its public rating. Reads only.
   ///
   /// Operation `organization.get`; audience business; scope `organization:read`.
   public func get(options: RequestOptions = .init()) async throws -> Organization {
@@ -2044,9 +2678,9 @@ public struct OrganizationResource: Sendable {
   /// the rest; send null to clear one. The name cannot be changed here: it mirrors the sign-in platform. Needs a
   /// member who manages the organization.
   ///
-  /// Operation `organization.update`; audience business; scope `organization:write`.
-  public func update(_ params: OrganizationUpdateParams = .init(), options: RequestOptions = .init()) async throws -> Organization {
-    return try await client.call("organization.update", body: params, options: options).data()
+  /// Operation `organization.update`; audience business; scope `organization:write`; supports dry run.
+  public func update(_ params: OrganizationUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Organization {
+    return try await client.call("organization.update", body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -2056,13 +2690,78 @@ public struct OrganizationPageResource: Sendable {
 
   /// Edit the public company page
   ///
-  /// Changes what creators see on the organization's public page: tagline, description, industry, website, logo
-  /// and cover (as addresses), accent colour (#rrggbb), up to 8 links and the featured campaign (one of this
-  /// organization's). Only the fields sent change; send null to clear one. Public at once.
+  /// Changes what creators see on the organization's public page, which is at /companies/<slug> and at the short
+  /// /<slug>; `slug` changes that address. The header: tagline, description, industry, website, logo and cover
+  /// (as addresses), accent colour (#rrggbb), up to 8 links. The page itself: `sections` (their order, and which
+  /// are hidden), `about`, `values` (3 to 6 cards), `faq`, `gallery` (images and videos), `press`, `contact`,
+  /// `guidelines` (do's, don'ts, approved and banned claims), `featuredCampaignIds` (pinned, in order;
+  /// `featuredCampaignId` is the single form of the same thing), `stats` (which figures computed by Click
+  /// Ambassador the page shows), `videoUrl`, `secondaryColor`, `logoDarkUrl`, `coverFocus`, `coverMobileUrl` (a
+  /// crop for phones), `theme` (button corners and heading style, from fixed lists) and `seo` (title, description
+  /// and image of a shared link; `noindex`). An address is one you host or the `url` assets.upload_url returned.
+  /// Only the fields sent change, each as a whole; send null to clear one. Public at once.
   ///
-  /// Operation `organization.page.update`; audience business; scope `organization:write`.
-  public func update(_ params: OrganizationPageUpdateParams = .init(), options: RequestOptions = .init()) async throws -> Organization {
-    return try await client.call("organization.page.update", body: params, options: options).data()
+  /// Operation `organization.page.update`; audience business; scope `organization:write`; supports dry run.
+  public func update(_ params: OrganizationPageUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Organization {
+    return try await client.call("organization.page.update", body: params, dryRun: dryRun, options: options).data()
+  }
+
+  /// Recruiting links: visits and applications per source
+  ///
+  /// A link to the company page or to a campaign listing with `?ref=<source>` (letters, digits, - and _, like
+  /// `?ref=tiktok-bio`) is counted under that source, and a creator who arrives by it and applies or joins keeps
+  /// it on the application. Per source: `visits` (openings of the company page and of listings, one per visitor,
+  /// page and day; bots are left out), `uniqueVisitors` (different visitors among them, told apart per day by a
+  /// hash of address and browser that is not kept beyond it), `applicationsStarted` (join forms opened) and
+  /// `applications` (creators who applied or joined). The row with `source` null counts openings without a ref.
+  /// Most visited first. Reads only.
+  ///
+  /// Operation `organization.page.sources`; audience business; scope `analytics:read`.
+  public func sources(options: RequestOptions = .init()) async throws -> [PageSource] {
+    return try await client.call("organization.page.sources", options: options).data()
+  }
+
+  /// Company page and listings in figures
+  ///
+  /// Over the company page and the organization's campaign listings together: `views` and `uniqueVisitors`
+  /// (counted as in organization.page.sources), `applicationsStarted` (join forms opened by signed-in creators)
+  /// and `applicationsFinished` (creators who applied or joined, by any way in), `sections` (for each part of the
+  /// company page, in how many visits it scrolled into view) and `sources` (the rows of
+  /// organization.page.sources). Counted from the day visitors were first told apart; earlier openings are in
+  /// `views` only. Reads only.
+  ///
+  /// Operation `organization.page.analytics`; audience business; scope `analytics:read`.
+  public func analytics(options: RequestOptions = .init()) async throws -> PageAnalytics {
+    return try await client.call("organization.page.analytics", options: options).data()
+  }
+}
+
+/// `organization.verification.*`
+public struct OrganizationVerificationResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Start verifying the organization by its website's domain
+  ///
+  /// Returns a DNS TXT record to create on the domain of the organization's website (set `website` first). Once
+  /// it is there, call organization.verification.check. Calling this again for the same domain returns the same
+  /// record; changing the website afterwards ends the check and a verification made this way. The only method
+  /// here is DNS. Needs a member who manages the organization. Free.
+  ///
+  /// Operation `organization.verification.start`; audience business; scope `organization:write`; supports dry
+  /// run.
+  public func start(dryRun: Bool = false, options: RequestOptions = .init()) async throws -> VerificationRecord {
+    return try await client.call("organization.verification.start", dryRun: dryRun, options: options).data()
+  }
+
+  /// Look for the verification record and verify the organization
+  ///
+  /// Looks up the TXT record organization.verification.start issued. Found: the organization is `verified` and
+  /// its page and campaign cards carry the Verified badge. Not found yet: still `pending` (a new DNS record can
+  /// take up to an hour to be seen); call again later. `unverified` when no check was started.
+  ///
+  /// Operation `organization.verification.check`; audience business; scope `organization:write`.
+  public func check(options: RequestOptions = .init()) async throws -> OrganizationVerification {
+    return try await client.call("organization.verification.check", options: options).data()
   }
 }
 
@@ -2086,9 +2785,10 @@ public struct OrganizationCampaignDefaultsResource: Sendable {
   /// Replaces the whole set with what is sent; a field left out is no longer a default. Affects only drafts
   /// created afterwards with useDefaults, never an existing campaign.
   ///
-  /// Operation `organization.campaign_defaults.update`; audience business; scope `organization:write`.
-  public func update(_ params: OrganizationCampaignDefaultsUpdateParams = .init(), options: RequestOptions = .init()) async throws -> CampaignDefaults {
-    return try await client.call("organization.campaign_defaults.update", body: params, options: options).data()
+  /// Operation `organization.campaign_defaults.update`; audience business; scope `organization:write`; supports
+  /// dry run.
+  public func update(_ params: OrganizationCampaignDefaultsUpdateParams = .init(), dryRun: Bool = false, options: RequestOptions = .init()) async throws -> CampaignDefaults {
+    return try await client.call("organization.campaign_defaults.update", body: params, dryRun: dryRun, options: options).data()
   }
 }
 
@@ -2114,9 +2814,10 @@ public struct OrganizationAiKeyResource: Sendable {
   /// Deletes the stored key. From then on drafts are checked for prohibited claims word for word only, and
   /// nothing more is billed to the key. Checks already made stay on their drafts.
   ///
-  /// Operation `organization.ai_key.remove`; audience business; scope `organization:write`; destructive.
-  public func remove(options: RequestOptions = .init()) async throws -> OrganizationAiKeyRemoveData {
-    return try await client.call("organization.ai_key.remove", options: options).data()
+  /// Operation `organization.ai_key.remove`; audience business; scope `organization:write`; destructive; supports
+  /// dry run.
+  public func remove(dryRun: Bool = false, options: RequestOptions = .init()) async throws -> OrganizationAiKeyRemoveData {
+    return try await client.call("organization.ai_key.remove", dryRun: dryRun, options: options).data()
   }
 }
 
@@ -2139,9 +2840,9 @@ public struct BrandsResource: Sendable {
   /// Adds a brand campaigns can run under, with its website, description and logo address. Needs a member who
   /// manages the organization. Free.
   ///
-  /// Operation `brands.create`; audience business; scope `organization:write`.
-  public func create(_ params: BrandsCreateParams, options: RequestOptions = .init()) async throws -> Brand {
-    return try await client.call("brands.create", body: params, options: options).data()
+  /// Operation `brands.create`; audience business; scope `organization:write`; supports dry run.
+  public func create(_ params: BrandsCreateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Brand {
+    return try await client.call("brands.create", body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Replace a brand's details
@@ -2149,18 +2850,18 @@ public struct BrandsResource: Sendable {
   /// Replaces the brand's name, website, description and logo address with what is sent; a field left out is
   /// cleared. Campaigns under the brand show the change at once.
   ///
-  /// Operation `brands.update`; audience business; scope `organization:write`.
-  public func update(id: String, _ params: BrandsUpdateParams, options: RequestOptions = .init()) async throws -> Brand {
-    return try await client.call("brands.update", path: ["id": id], body: params, options: options).data()
+  /// Operation `brands.update`; audience business; scope `organization:write`; supports dry run.
+  public func update(id: String, _ params: BrandsUpdateParams, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> Brand {
+    return try await client.call("brands.update", path: ["id": id], body: params, dryRun: dryRun, options: options).data()
   }
 
   /// Delete a brand
   ///
   /// Removes the brand for good. Campaigns that used it keep running without a brand.
   ///
-  /// Operation `brands.delete`; audience business; scope `organization:write`; destructive.
-  public func delete(id: String, options: RequestOptions = .init()) async throws -> BrandsDeleteData {
-    return try await client.call("brands.delete", path: ["id": id], options: options).data()
+  /// Operation `brands.delete`; audience business; scope `organization:write`; destructive; supports dry run.
+  public func delete(id: String, dryRun: Bool = false, options: RequestOptions = .init()) async throws -> BrandsDeleteData {
+    return try await client.call("brands.delete", path: ["id": id], dryRun: dryRun, options: options).data()
   }
 }
 
@@ -2217,6 +2918,8 @@ public struct MembersResource: Sendable {
 public struct ProfileResource: Sendable {
   let client: ClickAmbassadorClient
 
+  public var referrals: ProfileReferralsResource { ProfileReferralsResource(client: client) }
+
   public var trust: ProfileTrustResource { ProfileTrustResource(client: client) }
 
   public var portfolio: ProfilePortfolioResource { ProfilePortfolioResource(client: client) }
@@ -2235,11 +2938,32 @@ public struct ProfileResource: Sendable {
   ///
   /// Changes only the fields sent; the public page (when listed) shows them at once. Images are given as https
   /// URLs: files cannot be uploaded through the API. `listedPublicly: false` removes the creator from the public
-  /// directory. A taken or reserved username answers 409 or 422.
+  /// directory. `showcaseClips: true` lets the companies the creator worked with show their verified clips on
+  /// public pages (with an earnings band, never the amount); false takes them down at once. A taken or reserved
+  /// username answers 409 or 422.
   ///
   /// Operation `profile.update`; audience creator; scope `profile:write`.
   public func update(_ params: ProfileUpdateParams = .init(), options: RequestOptions = .init()) async throws -> CreatorProfile {
     return try await client.call("profile.update", body: params, options: options).data()
+  }
+}
+
+/// `profile.referrals.*`
+public struct ProfileReferralsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The creator's invite link for other creators, and what it earned
+  ///
+  /// `url` is the creator's own link to share with creators who are not on Click Ambassador yet; whoever signs up
+  /// through it within 30 days counts as invited by them. A clipping campaign whose terms carry
+  /// `creatorReferralBonusCents` pays that bonus to the inviter, from its budget and once per invited creator,
+  /// when the invited creator gets a first clip verified there; it is held like any earning, and not paid when
+  /// both accounts are one person. `invited` counts sign-ups; `bonuses` what was earned per currency, reversed
+  /// ones left out. Reads only.
+  ///
+  /// Operation `profile.referrals.get`; audience creator; scope `profile:read`.
+  public func get(options: RequestOptions = .init()) async throws -> CreatorReferrals {
+    return try await client.call("profile.referrals.get", options: options).data()
   }
 }
 
@@ -2288,6 +3012,8 @@ public struct SocialAccountsResource: Sendable {
   let client: ClickAmbassadorClient
 
   public var verification: SocialAccountsVerificationResource { SocialAccountsVerificationResource(client: client) }
+
+  public var messageCode: SocialAccountsMessageCodeResource { SocialAccountsMessageCodeResource(client: client) }
 
   public var connect: SocialAccountsConnectResource { SocialAccountsConnectResource(client: client) }
 
@@ -2349,6 +3075,34 @@ public struct SocialAccountsVerificationResource: Sendable {
   /// Operation `social_accounts.verification.check`; audience creator; scope `profile:write`.
   public func check(id: String, options: RequestOptions = .init()) async throws -> SocialAccountsVerificationCheckData {
     return try await client.call("social_accounts.verification.check", path: ["id": id], options: options).data()
+  }
+}
+
+/// `social_accounts.message_code.*`
+public struct SocialAccountsMessageCodeResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// Send a code to the account as a direct message
+  ///
+  /// Sends a code to the account as a direct message from Click Ambassador's own account on that platform
+  /// (Instagram today); the creator reads it there and gives it to social_accounts.message_code.confirm. It
+  /// arrives within a few minutes and may land in message requests. The code is never returned here. A new one
+  /// can be sent every two minutes (429 before that), and it lasts 30 minutes. Platforms where no message can be
+  /// sent answer 422 `unsupported`: use the bio code or sign-in.
+  ///
+  /// Operation `social_accounts.message_code.send`; audience creator; scope `profile:write`.
+  public func send(id: String, options: RequestOptions = .init()) async throws -> SocialAccountsMessageCodeSendData {
+    return try await client.call("social_accounts.message_code.send", path: ["id": id], options: options).data()
+  }
+
+  /// Confirm the code received by direct message
+  ///
+  /// `verified: true` proves the account is the creator's (`ownershipProof: dm_code`); the follower count stays
+  /// self-reported. `false` means the code is wrong; five wrong tries void it and a new one must be sent.
+  ///
+  /// Operation `social_accounts.message_code.confirm`; audience creator; scope `profile:write`.
+  public func confirm(id: String, _ params: SocialAccountsMessageCodeConfirmParams, options: RequestOptions = .init()) async throws -> SocialAccountsMessageCodeConfirmData {
+    return try await client.call("social_accounts.message_code.confirm", path: ["id": id], body: params, options: options).data()
   }
 }
 
@@ -2646,6 +3400,8 @@ public struct CreatorCampaignsResource: Sendable {
 
   public var assets: CreatorCampaignsAssetsResource { CreatorCampaignsAssetsResource(client: client) }
 
+  public var clips: CreatorCampaignsClipsResource { CreatorCampaignsClipsResource(client: client) }
+
   /// The creator's campaigns, applications and invitations
   ///
   /// Every campaign the creator is part of, newest first, each with their participation and a `group`: `clipping`
@@ -2679,8 +3435,10 @@ public struct CreatorCampaignsResource: Sendable {
   /// found. Reads only.
   ///
   /// Operation `creator.campaigns.get`; audience creator; scope `applications:read`.
-  public func get(id: String, options: RequestOptions = .init()) async throws -> CreatorCampaignOffer {
-    return try await client.call("creator.campaigns.get", path: ["id": id], options: options).data()
+  public func get(id: String, locale: String? = nil, options: RequestOptions = .init()) async throws -> CreatorCampaignOffer {
+    var query: [String: String] = [:]
+    query["locale"] = queryValue(locale)
+    return try await client.call("creator.campaigns.get", path: ["id": id], query: query, options: options).data()
   }
 
   /// Join a campaign, apply to it, or accept an invitation to it
@@ -2706,11 +3464,33 @@ public struct CreatorCampaignsAssetsResource: Sendable {
   ///
   /// The files and links the business provides for a campaign (footage, logos, guidelines). Accepted participants
   /// get everything; anyone else who may view the campaign gets only the assets open to them. `canDownload` is
-  /// false for view-only assets. Reads only.
+  /// false for view-only assets. An asset may be made for one of the brief's angles (`angleId`) or one platform
+  /// (`platform`); `angle` and `platform` narrow the list to that kit, which always includes the assets made for
+  /// every angle and platform. Reads only.
   ///
   /// Operation `creator.campaigns.assets.list`; audience creator; scope `applications:read`.
-  public func list(id: String, options: RequestOptions = .init()) async throws -> [CreatorCampaignAsset] {
-    return try await client.call("creator.campaigns.assets.list", path: ["id": id], options: options).data()
+  public func list(id: String, angle: String? = nil, platform: String? = nil, options: RequestOptions = .init()) async throws -> [CreatorCampaignAsset] {
+    var query: [String: String] = [:]
+    query["angle"] = queryValue(angle)
+    query["platform"] = queryValue(platform)
+    return try await client.call("creator.campaigns.assets.list", path: ["id": id], query: query, options: options).data()
+  }
+}
+
+/// `creator.campaigns.clips.*`
+public struct CreatorCampaignsClipsResource: Sendable {
+  let client: ClickAmbassadorClient
+
+  /// The creator's clips with their referral links
+  ///
+  /// For a clipping campaign that also enters its creators in a referral program: each of the creator's clips
+  /// with its own referral link (put it in the caption or bio of that clip), its views, the clicks on the link
+  /// and, where known, the sign-ups, paying customers and commission it brought. Numbers that are not known are
+  /// null. Reads only.
+  ///
+  /// Operation `creator.campaigns.clips.funnel`; audience creator; scope `content:read`.
+  public func funnel(id: String, options: RequestOptions = .init()) async throws -> ClipFunnel {
+    return try await client.call("creator.campaigns.clips.funnel", path: ["id": id], options: options).data()
   }
 }
 
@@ -2907,9 +3687,11 @@ public struct CreatorPublicationsAdCodeResource: Sendable {
   ///
   /// In a campaign whose rights include paid ads (`rights.paidAds` on the publication), the brand needs the
   /// creator's authorization to run each clip as an ad: on TikTok the Spark Ads code (the clip's Ad settings,
-  /// Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`; send null to withdraw
-  /// it. The brand reads it on the publication. Refused (422) where the campaign does not run ads. Moves no
-  /// money.
+  /// Generate code), on Instagram and Facebook the partnership ad code. Send it as `code`, with `expiresAt` when
+  /// the platform gave the code an end date (a TikTok Spark code is generated for 7, 30, 60 or 365 days), so the
+  /// brand is warned before it lapses; send null to withdraw it. The creator is asked for it when the clip is
+  /// verified and reminded once if none arrives. The brand reads it on the publication. Refused (422) where the
+  /// campaign does not run ads. Moves no money.
   ///
   /// Operation `creator.publications.ad_code.set`; audience creator; scope `content:write`.
   public func set(id: String, _ params: CreatorPublicationsAdCodeSetParams, options: RequestOptions = .init()) async throws -> CreatorPublicationsAdCodeSetData {
@@ -3598,8 +4380,10 @@ public struct PublicCampaignsResource: Sendable {
   /// and perks. A campaign that is not publicly listed reads as not found. Needs no credentials.
   ///
   /// Operation `public.campaigns.get`; audience any; no scope needed; needs no credentials.
-  public func get(id: String, options: RequestOptions = .init()) async throws -> PublicCampaign {
-    return try await client.call("public.campaigns.get", path: ["id": id], options: options).data()
+  public func get(id: String, locale: String? = nil, options: RequestOptions = .init()) async throws -> PublicCampaign {
+    var query: [String: String] = [:]
+    query["locale"] = queryValue(locale)
+    return try await client.call("public.campaigns.get", path: ["id": id], query: query, options: options).data()
   }
 }
 
@@ -3646,8 +4430,10 @@ public struct PublicCompaniesResource: Sendable {
 
   /// One company page
   ///
-  /// A company's public page: description, brands, visible reviews by creators and its open campaigns (`page`
-  /// pages those). A suspended company or one without an open campaign reads as not found. Needs no credentials.
+  /// A company's public page: description, its sections (about, value cards, results, top creators, gallery,
+  /// questions, press, brand guidelines, contact), featured campaigns, `trust` figures computed from records,
+  /// brands, visible reviews by creators and its open campaigns (`page` pages those). A suspended company or one
+  /// without an open campaign reads as not found. Needs no credentials.
   ///
   /// Operation `public.companies.get`; audience any; no scope needed; needs no credentials.
   public func get(slug: String, page: Int? = nil, options: RequestOptions = .init()) async throws -> PublicCompany {
